@@ -46,7 +46,7 @@ screenshots for the other languages are very welcome.
 
 ## VS Code: Claude Code panel and Markdown preview
 
-Install it and reload the window. A small **ع** button appears at the end of the Claude Code header:
+[Install from the VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=mr-medo-maker.arabic-rtl) (or search *Arabic RTL* in the Extensions view), then reload the window. A small **ع** button appears at the end of the Claude Code header:
 
 - **Orange:** Arabic RTL is on.
 - **Gray:** natural view (Claude's own rendering).

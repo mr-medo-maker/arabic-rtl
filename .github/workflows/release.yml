@@ -1,0 +1,59 @@
+# On every push to main: run all tests. If they pass and a version number changed, publish:
+#   package.json "version"          → VS Code Marketplace (+ Open VSX if OVSX_PAT is set)
+#   browser/manifest.json "version" → Firefox Add-ons (listed; Mozilla reviews it)
+name: test-and-release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-save playwright@1 && npx playwright install --with-deps chromium
+      - run: node --check media/engine.js && node --check extension.js && node --check browser/background.js && node --check browser/config.js
+      - run: ./build-browser.sh
+      - run: node test/measure.mjs
+      - run: node test/vscode-ui.mjs
+      - run: node test/dblclick.mjs
+      - run: xvfb-run -a node test/browser-toggle.mjs
+      - run: npx -y web-ext lint -s dist/firefox
+      - run: npx -y @vscode/vsce package
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write   # VS Code Marketplace trusted publishing (no token needed)
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 2 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Which versions changed?
+        id: v
+        run: |
+          changed() { git diff HEAD^ HEAD -- "$1" | grep -q '^+ *"version"' && echo true || echo false; }
+          echo "vscode=$( [ "${{ github.event_name }}" = workflow_dispatch ] && echo true || changed package.json )" >> "$GITHUB_OUTPUT"
+          echo "firefox=$( [ "${{ github.event_name }}" = workflow_dispatch ] && echo true || changed browser/manifest.json )" >> "$GITHUB_OUTPUT"
+      - name: VS Code Marketplace
+        if: steps.v.outputs.vscode == 'true'
+        run: npx -y @vscode/vsce@latest publish --oidc
+      - name: Open VSX (Cursor, Windsurf, VSCodium)
+        if: steps.v.outputs.vscode == 'true' && env.OVSX_PAT != ''
+        env: { OVSX_PAT: "${{ secrets.OVSX_PAT }}" }
+        run: npx -y @vscode/vsce package && npx -y ovsx publish *.vsix -p "$OVSX_PAT"
+      - name: Firefox Add-ons
+        if: steps.v.outputs.firefox == 'true'
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          ./build-browser.sh
+          npx -y web-ext sign --source-dir dist/firefox --artifacts-dir dist --channel listed \
+            --approval-timeout 0 --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET"

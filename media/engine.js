@@ -255,6 +255,35 @@
     e.stopImmediatePropagation();
   }, true);
 
+  /* ---------- double-click selects the whole English phrase ----------
+   * In RTL text the mouse can't extend a selection across an English phrase (the browser selects in
+   * memory order while you see visual order), so double-clicking an English word selects the whole
+   * run it belongs to ("MacBook Air M2", "npm run build") in one go. */
+  document.addEventListener('dblclick', function () {
+    if (!enabled) return;
+    setTimeout(function () {
+      var sel = document.getSelection();
+      if (!sel || sel.rangeCount !== 1 || sel.isCollapsed) return;
+      var r = sel.getRangeAt(0), t = r.startContainer;
+      if (t.nodeType !== 3 || r.endContainer !== t) return;
+      var p = t.parentElement;
+      if (!p || p.closest(SKIP) || p.closest(NO_ISO)) return;
+      if (!p.closest('[dir="rtl"],[data-arb-dir="rtl"]') && getComputedStyle(p).direction !== 'rtl') return;
+      var v = t.nodeValue, a = r.startOffset, b = r.endOffset;
+      if (!/[A-Za-z]/.test(v.slice(a, b))) return;
+      RUN_RE.lastIndex = 0;
+      var m;
+      while ((m = RUN_RE.exec(v))) {
+        var s0 = m.index, e0 = m.index + m[0].length;
+        if (s0 <= a && b <= e0 + 1) { // +1: the browser may include a trailing space
+          if (s0 !== a || e0 !== b) sel.setBaseAndExtent(t, s0, t, e0);
+          return;
+        }
+        if (s0 > b) return;
+      }
+    }, 0);
+  }, true);
+
   /* ---------- scheduling ---------- */
   var pendingNodes = new Set(), pendingContainers = new Set(), timer = 0;
   function queue(n) {

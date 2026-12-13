@@ -2,7 +2,7 @@
   "name": "arabic-rtl",
   "displayName": "Arabic RTL — readable Arabic in Claude Code & Markdown",
   "description": "Makes mixed Arabic/English/numbers read correctly in the Claude Code panel and the Markdown preview. One-click toggle. Also for Persian, Urdu, Hebrew and every RTL script.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "publisher": "mr-medo-maker",
   "author": {
     "name": "mr-medo-maker",

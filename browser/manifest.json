@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Arabic RTL — عربي",
   "short_name": "Arabic RTL",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Makes mixed Arabic/English/numbers read right on any website: each paragraph gets its own direction, numbers stay with their words, code stays left-to-right. Toolbar icon = on/off per site.",
   "icons": {
     "16": "icons/16.png",

@@ -9,3 +9,4 @@ build-browser.sh
 .git*
 .publish-keys
 .amo-keys
+.github/**

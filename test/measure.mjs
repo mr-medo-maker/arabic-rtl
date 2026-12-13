@@ -1,10 +1,9 @@
 // Reading-order test: in an RTL block, every unit (Arabic word / number / English run) must appear
 // to the LEFT of the unit before it on the same line. Counts the pairs that break that order.
-import { createRequire } from 'module';
-const require = createRequire('/opt/homebrew/lib/node_modules/@playwright/cli/');
-const pw = require('playwright');
+import { chromium, shellOpts, fullOpts } from './_pw.mjs';
+const pw = { chromium };
 const out = (process.env.TMPDIR || '/tmp/') ;
-const b = await pw.chromium.launch({ executablePath: '/Users/malgbaly/Library/Caches/ms-playwright/chromium_headless_shell-1254/chrome-headless-shell-mac-arm64/chrome-headless-shell' });
+const b = await pw.chromium.launch(shellOpts);
 const p = await b.newPage({ viewport: { width: 880, height: 1100 }, deviceScaleFactor: 2 });
 const errs = []; p.on('pageerror', e => errs.push(e.message));
 let first = true;
@@ -59,13 +58,16 @@ async function measure(tag) {
   await p.screenshot({ path: out + 'resp-' + tag + '.png', fullPage: true });
   console.log(`\n[${tag}] RTL blocks=${r.blocks}  pairs=${r.pairs}  wrong-order=${r.bad.length}  bullets visible ${r.bulletsVisible}/${r.bullets}`);
   r.bad.forEach(x => console.log('   ✗ ' + x));
+  return r;
 }
 await measure('before');
 await p.click('#arb-bidi-toggle');
-await measure('after');
+const after = await measure('after');
 const copied = await p.evaluate(() => { const td = document.querySelectorAll('tbody td')[4]; return { hasIso: /[\u2066\u2069]/.test(td.textContent) }; });
 console.log('cell has invisible isolates:', copied.hasIso);
 await p.click('#arb-bidi-toggle');
-console.log('after switching OFF, isolates left anywhere:', await p.evaluate(() => /[\u2066\u2069]/.test(document.body.textContent)));
+const left = await p.evaluate(() => /[\u2066\u2069]/.test(document.body.textContent));
+console.log('after switching OFF, isolates left anywhere:', left);
 console.log('errors', errs);
 await b.close();
+if (after.bad.length || after.bulletsVisible < after.bullets || left || errs.length) { console.log('FAIL'); process.exitCode = 1; } else console.log('PASS');

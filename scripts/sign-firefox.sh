@@ -14,6 +14,6 @@ cd "$(dirname "$0")/.."
 CHANNEL="${1:-listed}"
 ./build-browser.sh
 if [ "$CHANNEL" = listed ]; then META="--amo-metadata docs/store/amo-metadata.json"; else META=""; fi
-npx -y web-ext sign --source-dir dist/firefox --artifacts-dir dist --channel "$CHANNEL" $META \
+npx -y web-ext sign --source-dir dist/firefox --artifacts-dir dist --channel "$CHANNEL" $META --approval-timeout 0 \
   --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET"
 echo "Done. Listed: watch the review at https://addons.mozilla.org/developers/addons — then upload the screenshots from docs/media/."

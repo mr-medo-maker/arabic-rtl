@@ -220,7 +220,7 @@
    * LRI…PDI marks makes the number follow the Arabic flow. Only in RTL prose, never in inputs
    * or code; stripped again on copy and when switched off. */
   var LRI = '\u2066', PDI = '\u2069', ISO_RE = /[\u2066\u2069]/g, ISO_TEST = /[\u2066\u2069]/;
-  var TOK = "(?:[A-Za-z\u00C0-\u024F]|\\d+[A-Za-z])(?:[\\w\u00C0-\u024F\\-+#@/'\u2019.:~?=&%]*[A-Za-z0-9\u00C0-\u024F+#])?";
+  var TOK = "(?:(?:~|\\.{1,2})?/)?(?:[A-Za-z\u00C0-\u024F]|\\d+[A-Za-z])(?:[\\w\u00C0-\u024F\\-+#@/'\u2019.:~?=&%]*[A-Za-z0-9\u00C0-\u024F+#])?";
   var RUN_RE = new RegExp(TOK + "(?:(?:[ \\t]+[-\u2013&+/:,]?[ \\t]*|[-\u2013&+/:,][ \\t]+)(?:" + TOK + "|\\d+(?:[.,]\\d+)*(?=[ \\t]+" + TOK + ")))*", 'g');
   var NO_ISO = '[contenteditable],textarea,input,[class*="mentionMirror"],[class*="messageInput"],[class*="inputContainer_"]';
   function isolateText(v) {
@@ -256,31 +256,59 @@
   }, true);
 
   /* ---------- double-click selects the whole English phrase ----------
-   * In RTL text the mouse can't extend a selection across an English phrase (the browser selects in
-   * memory order while you see visual order), so double-clicking an English word selects the whole
-   * run it belongs to ("MacBook Air M2", "npm run build") in one go. */
-  document.addEventListener('dblclick', function () {
+   * In RTL text the mouse can't extend a selection across English (the browser selects in memory
+   * order while you see visual order). So a double-click on English selects the whole thing at once:
+   * an inline-code span or link text entirely (`/Users/me/Documents`, `web-before.png`), otherwise the
+   * longest of: the English phrase ("MacBook Air M2") or the space-free chunk (paths, file names, URLs). */
+  var DBL_TRIM = /^[\s"'«»(\[{<،؛؟⁦⁩]+|[\s"'«»)\]}>,;:!?.،؛؟⁦⁩]+$/g;
+  function inRtlFlow(el) { return !!(el.closest('[dir="rtl"],[data-arb-dir="rtl"]') || getComputedStyle(el).direction === 'rtl'); }
+  function selectBox(sel, box) {
+    var w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), first = null, last = null, n;
+    while ((n = w.nextNode())) { if (!first) first = n; last = n; }
+    if (!first) return false;
+    var s0 = first.nodeValue.search(/[^\s\u2066\u2069]/), e0 = last.nodeValue.replace(/[\s\u2066\u2069]+$/, '').length;
+    if (s0 < 0) return false;
+    sel.setBaseAndExtent(first, s0, last, e0);
+    return true;
+  }
+  document.addEventListener('dblclick', function (ev) {
     if (!enabled) return;
+    var target = ev.target && ev.target.nodeType === 1 ? ev.target : null;
     setTimeout(function () {
       var sel = document.getSelection();
-      if (!sel || sel.rangeCount !== 1 || sel.isCollapsed) return;
+      if (!sel) return;
+      if (target && target.closest('pre,textarea,input,[contenteditable],.monaco-editor,.CodeMirror,.cm-editor,.ace_editor,#arb-bidi-toggle')) return;
+      // inline code / kbd / link inside RTL text: select the whole span (links don't always select on their own)
+      var box = target && target.closest(':not(pre)>code,kbd,samp,a');
+      if (box && box.parentElement && inRtlFlow(box.parentElement) && /[A-Za-z0-9]/.test(box.textContent) && !RTL_ONE.test(box.textContent) && box.textContent.length < 400) {
+        if (selectBox(sel, box)) return;
+      }
+      if (sel.rangeCount !== 1 || sel.isCollapsed) return;
       var r = sel.getRangeAt(0), t = r.startContainer;
       if (t.nodeType !== 3 || r.endContainer !== t) return;
       var p = t.parentElement;
-      if (!p || p.closest(SKIP) || p.closest(NO_ISO)) return;
-      if (!p.closest('[dir="rtl"],[data-arb-dir="rtl"]') && getComputedStyle(p).direction !== 'rtl') return;
+      if (!p || p.closest('pre,textarea,input,[contenteditable],.monaco-editor,.CodeMirror,.cm-editor,.ace_editor')) return;
       var v = t.nodeValue, a = r.startOffset, b = r.endOffset;
-      if (!/[A-Za-z]/.test(v.slice(a, b))) return;
-      RUN_RE.lastIndex = 0;
-      var m;
+      if (!/[A-Za-z0-9]/.test(v.slice(a, b))) return;
+      if (!inRtlFlow(p)) return;
+      var best = null;
+      // 1) the English phrase (words joined by spaces)
+      RUN_RE.lastIndex = 0; var m;
       while ((m = RUN_RE.exec(v))) {
-        var s0 = m.index, e0 = m.index + m[0].length;
-        if (s0 <= a && b <= e0 + 1) { // +1: the browser may include a trailing space
-          if (s0 !== a || e0 !== b) sel.setBaseAndExtent(t, s0, t, e0);
-          return;
-        }
-        if (s0 > b) return;
+        if (m.index <= a && b <= m.index + m[0].length + 1) { best = [m.index, m.index + m[0].length]; break; }
+        if (m.index > b) break;
       }
+      // 2) the space-free chunk around the click, if it has no Arabic in it (paths, file names, URLs)
+      var cs = a, ce = b;
+      while (cs > 0 && !/\s/.test(v[cs - 1])) cs--;
+      while (ce < v.length && !/\s/.test(v[ce])) ce++;
+      var chunk = v.slice(cs, ce), lead = chunk.match(/^[\s"'«»(\[{<،؛؟⁦⁩]*/)[0].length;
+      var core = chunk.replace(DBL_TRIM, '');
+      if (core && /[A-Za-z]/.test(core) && !RTL_ONE.test(core) && /[\/.\-_@:]/.test(core.replace(/[⁦⁩]/g, ''))) {
+        var c0 = cs + lead, c1 = c0 + core.length;
+        if (c0 <= a && (!best || c1 - c0 > best[1] - best[0])) best = [c0, c1];
+      }
+      if (best && (best[0] !== a || best[1] !== b)) sel.setBaseAndExtent(t, best[0], t, best[1]);
     }, 0);
   }, true);
 

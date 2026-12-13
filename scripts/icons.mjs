@@ -1,10 +1,9 @@
 // Renders the toolbar icons: orange = on, gray = off. Run: node scripts/icons.mjs
-import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
-const require = createRequire('/opt/homebrew/lib/node_modules/@playwright/cli/');
-const pw = require('playwright');
+import { chromium, shellOpts, fullOpts } from '../test/_pw.mjs';
+const pw = { chromium };
 const out = fileURLToPath(new URL('../browser/icons/', import.meta.url));
-const b = await pw.chromium.launch({ executablePath: process.env.CHROME || '/Users/malgbaly/Library/Caches/ms-playwright/chromium_headless_shell-1254/chrome-headless-shell-mac-arm64/chrome-headless-shell' });
+const b = await pw.chromium.launch(shellOpts);
 for (const [prefix, bg] of [['', '#d97757'], ['off-', '#8a8a8e']]) {
   for (const n of [16, 32, 48, 128]) {
     const p = await b.newPage({ viewport: { width: n, height: n } });

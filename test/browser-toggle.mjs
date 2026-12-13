@@ -1,10 +1,9 @@
-import { createRequire } from 'module';
-const require = createRequire('/opt/homebrew/lib/node_modules/@playwright/cli/');
-const pw = require('playwright');
+import { chromium, shellOpts, fullOpts } from './_pw.mjs';
+const pw = { chromium };
 const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, ''); const EXT = ROOT + '/browser';
 const out = (process.env.TMPDIR || '/tmp/') ;
 const ctx = await pw.chromium.launchPersistentContext(out + 'profile-' + Date.now(), {
-  executablePath: '/Users/malgbaly/Library/Caches/ms-playwright/chromium-1254/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing',
+  ...fullOpts,
   headless: true, args: ['--headless=new', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`], viewport: { width: 820, height: 600 } });
 let sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
 const swErr = []; 
@@ -27,7 +26,8 @@ console.log('titles', JSON.stringify(await titles()));
 await b.reload(); await b.waitForTimeout(800);
 console.log('B reload remembers OFF', JSON.stringify(await state(b)));
 await clickA();
-console.log('ON     A', JSON.stringify(await state(a)), 'B', JSON.stringify(await state(b)));
+const onA = await state(a), onB = await state(b);
+console.log('ON     A', JSON.stringify(onA), 'B', JSON.stringify(onB));
 console.log('titles', JSON.stringify(await titles()));
 // the extension card on chrome://extensions: must show no "Warnings"/"Errors" button
 const ce = await ctx.newPage(); await ce.setViewportSize({ width: 900, height: 700 });
@@ -36,4 +36,6 @@ const card = await ce.evaluate(() => { const m = document.querySelector('extensi
 console.log('chrome://extensions card', JSON.stringify(card));
 await ce.screenshot({ path: out + 'chrome-ext-card.png' });
 console.log('errors', errs);
+const ok = onA.marked > 0 && onB.marked > 0 && card && card.warnings === false && card.errors === false && !errs.length;
+console.log(ok ? 'PASS' : 'FAIL'); if (!ok) process.exitCode = 1;
 await ctx.close();

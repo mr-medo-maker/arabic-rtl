@@ -1,12 +1,11 @@
 // Renders the demo video (MP4 + GIF) and store screenshots from docs/media-src/stage.html.
 // Uses the real Claude Code stylesheet from your local install. Run: node scripts/make-media.mjs
-import { createRequire } from 'module';
 import { spawn } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-const require = createRequire('/opt/homebrew/lib/node_modules/@playwright/cli/');
-const pw = require('playwright');
+import { chromium, shellOpts, fullOpts } from '../test/_pw.mjs';
+const pw = { chromium };
 const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const OUT = ROOT + '/docs/media/';
 const extDir = path.join(os.homedir(), '.vscode/extensions');
@@ -14,7 +13,7 @@ const claude = fs.readdirSync(extDir).filter(n => n.startsWith('anthropic.claude
 const CSS = path.join(extDir, claude, 'webview/newLook.css');
 const FPS = +(process.env.FPS || 30);
 
-const b = await pw.chromium.launch({ executablePath: '/Users/malgbaly/Library/Caches/ms-playwright/chromium_headless_shell-1254/chrome-headless-shell-mac-arm64/chrome-headless-shell' });
+const b = await pw.chromium.launch(shellOpts);
 const p = await b.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
 const errs = []; p.on('pageerror', e => errs.push(e.message));
 await p.route('http://demo.test/**', r => {

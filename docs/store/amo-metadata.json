@@ -1,0 +1,30 @@
+{
+  "version": {
+    "custom_license": {
+      "name": {
+        "en-US": "MIT with attribution requirement"
+      },
+      "text": {
+        "en-US": "MIT License (with attribution requirement)\n\nCopyright (c) 2026 mr-medo-maker — https://github.com/mr-medo-maker/arabic-rtl\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\n1. The above copyright notice and this permission notice shall be included in\n   all copies or substantial portions of the Software.\n\n2. Attribution: any fork, derivative work, redistribution, or published build\n   of the Software (including uploads to the Chrome Web Store, Firefox Add-ons,\n   the VS Code Marketplace, Open VSX or any other store) must visibly credit the\n   original project in its README, store listing or description, with a link:\n   \"Based on Arabic RTL by mr-medo-maker — https://github.com/mr-medo-maker/arabic-rtl\"\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n"
+      }
+    }
+  },
+  "categories": {
+    "firefox": [
+      "language-support",
+      "appearance"
+    ]
+  },
+  "summary": {
+    "en-US": "Makes mixed Arabic, English and numbers read in the right order on any website. Each paragraph gets its own direction; numbers stay with their words; code stays LTR. Click the icon to switch it per site."
+  },
+  "description": {
+    "en-US": "Arabic text that contains English words and numbers often becomes unreadable: a line that starts with an English word flips to the left, numbers drift away from the words they belong to, and table cells and lists read out of order. The text itself is fine; the display order is wrong.\n\nArabic RTL fixes how it's displayed, on every website:\n\n• Each paragraph, list item and table cell gets its own direction from what it's actually written in, not from its first letter.\n• English runs are isolated, so numbers stay next to their Arabic words (\"MacBook M2: 9.6 ث\" reads correctly).\n• Code blocks and inline code stay left-to-right. Bullets stay visible.\n• English-only pages and text fields' contents are never changed.\n• Copy & paste stays clean: you copy exactly the original text, no hidden characters.\n\nThe toolbar icon is the switch: orange = on, gray = off. Each site remembers its own setting. Shortcut: Alt+Shift+A.\n\nWorks with every right-to-left script: Arabic, Persian (Farsi, Dari), Urdu, Pashto, Kurdish (Sorani), Sindhi, Uyghur, Hebrew, Yiddish, Syriac, Dhivehi, N'Ko.\n\nPrivacy: no data collection, no network requests, no tracking. Everything runs locally on the page.\n\nFree and open source (MIT + attribution): https://github.com/mr-medo-maker/arabic-rtl\nAlso available for VS Code (Claude Code panel and Markdown preview)."
+  },
+  "homepage": {
+    "en-US": "https://github.com/mr-medo-maker/arabic-rtl"
+  },
+  "support_url": {
+    "en-US": "https://github.com/mr-medo-maker/arabic-rtl/issues"
+  }
+}

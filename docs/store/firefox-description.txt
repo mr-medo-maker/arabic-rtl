@@ -1,0 +1,18 @@
+Arabic text that contains English words and numbers often becomes unreadable: a line that starts with an English word flips to the left, numbers drift away from the words they belong to, and table cells and lists read out of order. The text itself is fine; the display order is wrong.
+
+Arabic RTL fixes how it's displayed, on every website:
+
+• Each paragraph, list item and table cell gets its own direction from what it's actually written in, not from its first letter.
+• English runs are isolated, so numbers stay next to their Arabic words ("MacBook M2: 9.6 ث" reads correctly).
+• Code blocks and inline code stay left-to-right. Bullets stay visible.
+• English-only pages and text fields' contents are never changed.
+• Copy & paste stays clean: you copy exactly the original text, no hidden characters.
+
+The toolbar icon is the switch: orange = on, gray = off. Each site remembers its own setting. Shortcut: Alt+Shift+A.
+
+Works with every right-to-left script: Arabic, Persian (Farsi, Dari), Urdu, Pashto, Kurdish (Sorani), Sindhi, Uyghur, Hebrew, Yiddish, Syriac, Dhivehi, N'Ko.
+
+Privacy: no data collection, no network requests, no tracking. Everything runs locally on the page.
+
+Free and open source (MIT + attribution): https://github.com/mr-medo-maker/arabic-rtl
+Also available for VS Code (Claude Code panel and Markdown preview).

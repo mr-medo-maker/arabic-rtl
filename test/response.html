@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Claude-like answer</title>
+<link rel="stylesheet" href="file:///Users/malgbaly/.vscode/extensions/anthropic.claude-code-2.1.346-darwin-arm64/webview/newLook.css">
+<style>body{background:#f7f7f5;color:#222;font:13px/1.6 -apple-system,"Segoe UI",sans-serif;margin:0}.wrap{padding:10px 22px;width:820px}th,td{border-bottom:1px solid #ddd;padding:6px 10px;vertical-align:top}table{border-collapse:collapse}pre{background:#eee;padding:8px}</style>
+</head>
+<body data-look="new">
+<div class="header_aqhumA" style="display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid #ddd"><span style="flex:1">تسريع الـ build</span><button>+</button></div>
+<div class="wrap"><div class="root_5tKhew root_-a7MRw" data-md>
+<h3>1. النتيجة: أنهي أداة أسرع؟</h3>
+<p>جربنا <code>npm run build</code> على مشروع فيه 1200 ملف. Vite 5 شغال مع React 18، والـ CSS هو Tailwind.</p>
+<p>Webpack 5 خد 48 ث، و Vite خد 9.6 ث بس.</p>
+<ul>
+<li><strong>مش هيصغّر الحجم.</strong> الملف النهائي تقريبًا نفس الحجم في الاتنين.</li>
+<li><strong>بس هيوفّر وقت.</strong> وده بيفرق في الـ CI كل مرة.</li>
+<li>esbuild لوحده خلّص في 2.1 ث بس من غير plugins.</li>
+<li><strong>لسه ماجربناش</strong> Turbopack. محتاج مشروع Next.js فعلًا.</li>
+</ul>
+<ol>
+<li>شغّل Vite على Node 20 الأول.</li>
+<li>Webpack على MacBook M2 بـ 48 ث.</li>
+<li>الـ esbuild على ThinkPad T14 بأقل من 3 ث.</li>
+</ol>
+<pre><code>npm run build -- --mode production  # جرّب على production</code></pre>
+<h3>2. مقارنة الأدوات</h3>
+<p><strong>المقياس اسمه «ث للـ build»</strong>: يعني بناء كامل من غير cache. مثال: 3 builds + 4 + 5 = <strong>12 تجربة</strong>.</p>
+<table><thead><tr><th>الأداة</th><th>بتتأثر بـ</th><th>build كامل</th><th>مع cache</th><th>مقاس على</th></tr></thead>
+<tbody>
+<tr><td><strong>Vite</strong></td><td>عدد الملفات بس</td><td>حوالي <strong>9.6 ث</strong></td><td>2.3</td><td>MacBook M2: 9.6 ث. ThinkPad T14: 14 ث بـ Node 20 أقل من ربع دقيقة</td></tr>
+<tr><td><strong>Webpack</strong> (Webpack 5، Babel كامل)</td><td><strong>الـ plugins</strong></td><td>حوالي <strong>48 ث</strong> (مع cache أقل من 12 ث)</td><td>حوالي 11</td><td>MacBook M2: 48 ث بـ Node 18 أقل من دقيقة، و61 ث على ThinkPad T14</td></tr>
+<tr><td><strong>esbuild</strong> (Go)</td><td><strong>ولا حاجة</strong></td><td><strong>2.1 ث</strong> (مقاس)</td><td>0.8</td><td>M2</td></tr>
+</tbody></table>
+</div></div>
+<script src="claude-sim.js"></script>
+<script src="../media/engine.js"></script>
+</body></html>

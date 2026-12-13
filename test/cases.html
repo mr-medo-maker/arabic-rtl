@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="utf-8">
+<title>Arabic RTL cases</title>
+<style>
+  body { margin: 0; background: #1e1e1e; color: #d4d4d4; font: 14px/1.6 -apple-system, "Segoe UI", sans-serif; direction: ltr; }
+  .chat { max-width: 640px; padding: 12px 28px; }
+  .user { background: #2b2b2b; border-radius: 6px; padding: 6px 10px; margin: 10px 0; }
+  .md p, .md li { margin: 4px 0; }
+  .md ul, .md ol { padding-left: 22px; }
+  .md blockquote { border-left: 3px solid #666; padding-left: 10px; margin: 6px 0; color: #aaa; }
+  .md pre { background: #111; padding: 8px; border-radius: 4px; }
+  .md code { background: #333; padding: 0 3px; border-radius: 3px; }
+  .md table { border-collapse: collapse; } .md td, .md th { border: 1px solid #555; padding: 2px 8px; }
+  .tool { font-size: 12px; color: #888; display: flex; gap: 6px; }
+  .n { color: #6a9955; font-size: 11px; }
+  textarea { width: 100%; background: #252526; color: #ddd; border: 1px solid #444; }
+  .row { display: flex; align-items: center; gap: 8px; }
+</style>
+<script src="../media/engine.js"></script>
+</head>
+<body>
+<div class="header_aqhumA" style="display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid #333;background:#252526"><span style="flex:1">Claude Code</span><button>⋯</button><button>+</button></div>
+<div class="chat">
+  <div class="user"><span dir="auto">Claude ساعدني أرتب الملفات دي لو سمحت</span></div>
+  <div class="md">
+    <p><span class="n">1</span> React هي مكتبة لبناء الواجهات، وهنستخدمها هنا.</p>
+    <p><span class="n">2</span> 3 ملفات اتعدلوا في المشروع ده.</p>
+    <p><span class="n">3</span> <code>npm install</code> ده الأمر اللي بيسطب الحزم.</p>
+    <p><span class="n">4</span> ده سطر عربي كامل من غير أي حرف تاني، صح؟</p>
+    <p><span class="n">6</span> استخدم Claude Opus 4 مع Node 18 في المشروع.</p>
+    <p><span class="n">7</span> الطريقة دي اسمها server side rendering وهي أسرع.</p>
+    <p><span class="n">8</span> في الآخر لازم تشغل TypeScript.</p>
+    <p><span class="n">9</span> الدالة (getUser) بترجع "user object" كامل.</p>
+    <p><span class="n">10</span> النسبة 50% والمدى من 1-5 والإصدار 2.1.346 بتاريخ 2026-12-13.</p>
+    <p><span class="n">11</span> افتح الملف src/app/page.tsx أو https://example.com/docs.</p>
+    <p><span class="n">12</span> الشغل ده Frontend/Backend وكمان A + B.</p>
+    <pre><code>// تعليق عربي جوه الكود
+const x = 1; // comment</code></pre>
+    <ul>
+      <li>Next.js هو الإطار الأساسي</li>
+      <li>البند التاني عربي</li>
+      <li>Pure English bullet</li>
+    </ul>
+    <ol><li>أول خطوة</li><li>تاني خطوة مع Git</li></ol>
+    <table>
+      <tr><th>الاسم</th><th>Version</th></tr>
+      <tr><td>Node</td><td>18</td></tr>
+      <tr><td>كلود</td><td>4.5</td></tr>
+    </table>
+    <h3>Setup الخطوات</h3>
+    <blockquote>Note: الاقتباس ده لازم يبقى يمين.</blockquote>
+    <p>This paragraph is fully English and must stay left to right.</p>
+  </div>
+  <div class="tool"><span>Read</span><span>src/app/page.tsx</span></div>
+  <div class="row"><span dir="auto">Edit الملف الرئيسي</span><button>Accept</button></div>
+  <p id="stream"></p>
+  <textarea id="ta" rows="2"></textarea>
+</div>
+</body>
+</html>

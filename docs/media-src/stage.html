@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Arabic RTL demo stage</title>
+<style>
+  :root{--bg:#141416;--ink:#f3efe8;--muted:#a19d96;--orange:#d97757;--red:#e5484d;--green:#3fb68b}
+  *{box-sizing:border-box}
+  html,body{margin:0;width:1280px;height:720px;overflow:hidden;background:var(--bg);color:var(--ink)}
+  body{font-family:"Iowan Old Style","Charter",Georgia,serif}
+  .ar{font-family:"SF Arabic","Geeza Pro","Noto Sans Arabic",sans-serif;direction:rtl}
+  #side{position:absolute;left:56px;top:0;width:380px;height:720px;display:flex;flex-direction:column;justify-content:center;gap:18px}
+  .pill{align-self:flex-start;font:600 12px/1 "SF Mono",Menlo,monospace;letter-spacing:.14em;padding:7px 10px;border-radius:999px;border:1px solid currentColor}
+  .pill.before{color:var(--red)} .pill.after{color:var(--green)}
+  h1{font-size:40px;line-height:1.1;margin:0;font-weight:600;letter-spacing:-.01em}
+  h1 em{font-style:italic;color:var(--orange)}
+  .sub{font-size:21px;line-height:1.6;color:var(--ink);opacity:.9;margin:0}
+  ul.notes{list-style:none;padding:0;margin:6px 0 0;display:flex;flex-direction:column;gap:10px}
+  ul.notes li{font-size:16px;line-height:1.45;color:var(--muted);padding-left:18px;position:relative;}
+  ul.notes li::before{content:"";position:absolute;left:0;top:8px;width:8px;height:8px;border-radius:2px;background:var(--red)}
+  .after ul.notes li::before{background:var(--green)}
+  #frameWrap{position:absolute;right:48px;top:50%;width:760px;height:620px;transform:translateY(-50%);border-radius:12px;overflow:hidden;background:#fff;box-shadow:0 30px 80px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.06)}
+  #chrome{height:38px;background:#ecebe8;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid #d9d7d2;font:12px -apple-system,sans-serif;color:#555}
+  #chrome .dots{display:flex;gap:6px} #chrome .dots i{width:11px;height:11px;border-radius:50%;background:#cfccc6;display:block}
+  #chrome .url{flex:1;margin-left:10px;background:#fff;border-radius:6px;padding:5px 10px;color:#777}
+  #tb{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;color:#fff;font:700 15px/1 "Geeza Pro",sans-serif;background:#8a8a8e;}
+  #tb.on{background:var(--orange)}
+  iframe{border:0;width:760px;height:582px;display:block;background:#fff}
+  #hl{position:absolute;inset:0;pointer-events:none}
+  .box{position:absolute;border:2px solid var(--red);border-radius:6px;background:rgba(229,72,77,.08);transition:none}
+  .box.ok{border-color:var(--green);background:rgba(63,182,139,.08)}
+  #cursor{position:absolute;width:22px;height:22px;z-index:9;pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}
+  #ring{position:absolute;width:44px;height:44px;border-radius:50%;border:2px solid var(--orange);z-index:8;opacity:0;pointer-events:none}
+  #card{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:var(--bg);text-align:center}
+  #card h1{font-size:64px} #card .sub{font-size:28px}
+  .mark{width:84px;height:84px;border-radius:20px;background:var(--orange);display:grid;place-items:center;font:700 58px/1 "Geeza Pro",sans-serif;color:#fff}
+  .meta{font:15px/1.6 "SF Mono",Menlo,monospace;color:var(--muted);letter-spacing:.02em}
+</style></head><body>
+<div id="side"></div>
+<div id="frameWrap"><div id="chrome"><span class="dots"><i></i><i></i><i></i></span><span class="url" id="url"></span><span id="tb">ع</span></div><iframe id="f"></iframe></div>
+<div id="hl"></div>
+<div id="ring"></div>
+<svg id="cursor" viewBox="0 0 24 24"><path d="M3 2l7.5 19 2.6-7.9L21 10.5z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/></svg>
+<div id="card"></div>
+<script>
+const $ = s => document.querySelector(s);
+const ease = x => x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x);
+const span = (t, a, b) => ease((t - a) / (b - a));
+let scene = null, broken = [], fdoc = null, fwin = null;
+
+// reading-order check (same rule as test/measure.mjs): which blocks read out of order right now?
+function badBlocks(doc) {
+  const ISO = /[\u2066\u2069]/;
+  const TOK = "(?:[A-Za-z]|\\d+[A-Za-z])(?:[\\w\\-+#@/'.:~?=&%]*[A-Za-z0-9+#])?";
+  const UNIT = new RegExp(TOK + "(?:(?:[ \\t]+[-–&+/:,]?[ \\t]*|[-–&+/:,][ \\t]+)(?:" + TOK + "|\\d+(?:[.,]\\d+)*(?=[ \\t]+" + TOK + ")))*|\\d+(?:[.,]\\d+)*%?|[\\u0600-\\u06FF]+", 'g');
+  const out = [];
+  for (const el of doc.querySelectorAll('[data-md] :is(p,li,td)')) {
+    const units = []; const w = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT); let t;
+    while ((t = w.nextNode())) {
+      const idx = []; let plain = '';
+      for (let i = 0; i < t.data.length; i++) if (!ISO.test(t.data[i])) { idx.push(i); plain += t.data[i]; }
+      let m; UNIT.lastIndex = 0;
+      while ((m = UNIT.exec(plain))) { const rg = doc.createRange(); rg.setStart(t, idx[m.index]); rg.setEnd(t, idx[m.index + m[0].length - 1] + 1);
+        const rs = [...rg.getClientRects()].filter(r => r.width > 0); if (!rs.length) continue;
+        units.push({ top: Math.round(rs[0].top / 6), topEnd: Math.round(rs.at(-1).top / 6), right: rs[0].right, leftEnd: rs.at(-1).left }); }
+    }
+    let bad = false;
+    for (let i = 1; i < units.length; i++) { const a = units[i - 1], c = units[i]; if (a.topEnd === c.top && !(c.right <= a.leftEnd + 1)) bad = true; }
+    if (bad) out.push(el);
+  }
+  // a broken list item hides its bullet in the same row; also count rows whose first cell is fine but table is LTR
+  return out;
+}
+function rectIn(el) { const fr = $('#f').getBoundingClientRect(); const r = el.getBoundingClientRect(); return { x: fr.left + r.left - 4, y: fr.top + r.top - 3, w: r.width + 8, h: r.height + 6 }; }
+function drawBoxes(els, cls, progress) {
+  const hl = $('#hl'); hl.innerHTML = '';
+  els.forEach((el, i) => {
+    const p = span(progress, i * 0.12, i * 0.12 + 0.25); if (p <= 0) return;
+    const r = rectIn(el); const b = document.createElement('div'); b.className = 'box ' + cls;
+    b.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px;opacity:${p}`; hl.appendChild(b);
+  });
+}
+function cursorAt(x, y) { $('#cursor').style.left = x + 'px'; $('#cursor').style.top = y + 'px'; }
+function side(html, cls) { if ($('#side').dataset.k !== html) { $('#side').innerHTML = html; $('#side').dataset.k = html; } $('#side').className = cls || ''; }
+function btnPos() {
+  if (scene === 'web') { const r = $('#tb').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+  const b = fdoc.getElementById('arb-bidi-toggle'); const fr = $('#f').getBoundingClientRect(); const r = b.getBoundingClientRect();
+  return { x: fr.left + r.left + r.width / 2, y: fr.top + r.top + r.height / 2 };
+}
+async function load(src, url, name) {
+  scene = name; $('#url').textContent = url; $('#tb').style.display = name === 'web' ? '' : 'none';
+  await new Promise(res => { $('#f').onload = res; $('#f').src = src; });
+  fdoc = $('#f').contentDocument; fwin = $('#f').contentWindow;
+  await new Promise(r => setTimeout(r, 400));
+  fwin.__arbBidi.apply(false); await new Promise(r => setTimeout(r, 150));
+  broken = badBlocks(fdoc);
+  $('#tb').className = '';
+  return broken.length;
+}
+function setOn(on) { if (fwin.__arbBidi.isOn() !== on) fwin.__arbBidi.apply(on); $('#tb').className = on ? 'on' : ''; }
+
+const T = { intro: 3.2, claudeBefore: 9.2, click1: 10.4, claudeAfter: 15.0, webBefore: 17.4, click2: 18.4, webAfter: 21.5, end: 25.0 };
+window.TOTAL = T.end;
+const NOTES_BEFORE = `<ul class="notes"><li>Numbers jump away from the words they belong to.</li><li>Product names and their numbers read backwards.</li><li>Table cells read out of order.</li></ul>`;
+const NOTES_WEB = `<ul class="notes"><li>A line that starts with an English word flips to the left.</li><li>Lists and numbers read out of order.</li><li>English pages are never touched.</li></ul>`;
+async function render(t) {
+  const card = $('#card');
+  if (t < T.intro) {
+    card.style.display = 'flex'; card.style.opacity = 1 - span(t, T.intro - .4, T.intro);
+    card.innerHTML = `<h1 style="opacity:${span(t,.1,.7)}">Arabic + English + numbers<br><em>= unreadable.</em></h1><p class="sub ar" style="opacity:${span(t,.9,1.5)}">العربي لما يتخلط بإنجليزي وأرقام… الكلام بيتلخبط.</p>`;
+    cursorAt(-50, -50); $('#hl').innerHTML = ''; return;
+  }
+  if (t >= T.webAfter) {
+    card.style.display = 'flex'; card.style.opacity = span(t, T.webAfter, T.webAfter + .5);
+    cursorAt(-50, -50); $('#ring').style.opacity = 0;
+    card.innerHTML = `<div class="mark">ع</div><h1>Arabic RTL</h1><p class="sub ar">كل سطر يتقري من اليمين، بالترتيب الصح. بدوسة واحدة.</p><p class="meta">VS Code · Claude Code · Markdown · Chrome · Brave · Firefox<br>Arabic · Persian · Urdu · Kurdish · Pashto · Hebrew<br>free &amp; open source — github.com/mr-medo-maker/arabic-rtl</p>`;
+    return;
+  }
+  card.style.display = 'none';
+  if (t < T.claudeAfter) {
+    if (scene !== 'claude') await load('/demo/response.html', 'Claude Code — VS Code', 'claude');
+    const on = t >= T.click1; setOn(on);
+    if (!on) {
+      side(`<span class="pill before">BEFORE</span><h1>Claude Code<br>in VS Code</h1><p class="sub ar">من غير الإضافة: أرقام بعيدة عن كلامها، وجداول بتتقري بالعكس.</p>${NOTES_BEFORE}`);
+      drawBoxes(broken, '', span(t, T.intro + .6, T.claudeBefore - 1));
+      const b = btnPos(); const p = span(t, T.claudeBefore - .2, T.click1 - .15);
+      cursorAt(980 + (b.x - 980) * p - 3, 520 + (b.y - 520) * p - 2);
+      const r = $('#ring'); const q = span(t, T.click1 - .15, T.click1); r.style.left = b.x - 22 + 'px'; r.style.top = b.y - 22 + 'px'; r.style.opacity = q * .9; r.style.transform = `scale(${.6 + q * .5})`;
+    } else {
+      $('#ring').style.opacity = 0;
+      side(`<span class="pill after">AFTER</span><h1>One click on <em>ع</em></h1><p class="sub ar">كل سطر يمين لشمال، والأرقام جنب كلامها، والكود زي ما هو.</p><ul class="notes"><li>Each paragraph, list item and table cell gets its own direction.</li><li>English and numbers stay where they belong.</li><li>Code stays left-to-right. Copy &amp; paste stays clean.</li></ul>`, 'after');
+      drawBoxes(broken, 'ok', span(t, T.click1 + .3, T.click1 + 1.6));
+      const b = btnPos(); const p = span(t, T.click1 + .3, T.click1 + 1.3); cursorAt(b.x + p * 220, b.y + p * 260);
+    }
+    return;
+  }
+  if (scene !== 'web') await load('/demo/web.html', 'forum.example.com/thread/student-laptop', 'web');
+  const on = t >= T.click2; setOn(on);
+  if (!on) {
+    side(`<span class="pill before">BEFORE</span><h1>Any website</h1><p class="sub ar">نفس المشكلة في أي موقع فيه عربي.</p>${NOTES_WEB}`);
+    drawBoxes(broken, '', span(t, T.claudeAfter + .3, T.webBefore - .3));
+    const b = btnPos(); const p = span(t, T.webBefore - .3, T.click2 - .15); cursorAt(1000 + (b.x - 1000) * p - 3, 400 + (b.y - 400) * p - 2);
+    const r = $('#ring'); const q = span(t, T.click2 - .15, T.click2); r.style.left = b.x - 22 + 'px'; r.style.top = b.y - 22 + 'px'; r.style.opacity = q * .9; r.style.transform = `scale(${.6 + q * .5})`;
+  } else {
+    $('#ring').style.opacity = 0;
+    side(`<span class="pill after">AFTER</span><h1>Chrome · Brave · Firefox</h1><p class="sub ar">دوسة على الأيقونة: برتقالي شغال، رمادي مقفول. وكل موقع بيفتكر اختيارك.</p>`, 'after');
+    drawBoxes(broken, 'ok', span(t, T.click2 + .2, T.click2 + 1.2));
+    const b = btnPos(); const p = span(t, T.click2 + .3, T.click2 + 1.3); cursorAt(b.x - p * 120, b.y + p * 200);
+  }
+}
+window.render = render;
+</script></body></html>

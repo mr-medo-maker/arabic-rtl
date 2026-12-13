@@ -1,0 +1,11 @@
+test/**
+browser/**
+dist/**
+scripts/**
+docs/**
+build-browser.sh
+*.vsix
+*.xpi
+.git*
+.publish-keys
+.amo-keys

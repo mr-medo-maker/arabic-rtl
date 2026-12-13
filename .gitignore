@@ -1,0 +1,8 @@
+.DS_Store
+dist/
+*.vsix
+*.xpi
+node_modules/
+.env
+.amo-keys
+.publish-keys

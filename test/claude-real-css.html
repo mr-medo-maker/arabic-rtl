@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>real css</title>
+<link rel="stylesheet" href="file:///Users/malgbaly/.vscode/extensions/anthropic.claude-code-2.1.346-darwin-arm64/webview/newLook.css">
+<style>body{background:#1e1e1e;color:#ddd;font:13px/1.6 -apple-system,sans-serif;margin:0} .wrap{padding:10px 24px;max-width:760px} td,th{border:1px solid #444;padding:4px 8px} .messageInput_cKsPxg{border:1px solid #c66;border-radius:8px;padding:8px;min-height:60px}</style>
+<script src="../media/engine.js"></script></head>
+<body data-look="new">
+<div class="header_aqhumA" style="display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid #333"><span style="flex:1">تسريع الـ build</span><button>+</button></div>
+<div class="wrap"><div class="root_-a7MRw">
+<p><strong>لسه ماجربناش</strong> Turbopack. محتاج مشروع Next.js فعلًا.</p>
+<ul>
+<li><strong>مش هيصغّر الحجم.</strong> الملف النهائي تقريبًا نفس الحجم في الاتنين.</li>
+<li><strong>بس هيوفّر وقت.</strong> وده بيفرق في الـ CI كل مرة.</li>
+<li>esbuild هو الأسرع هنا من غير منافس.</li>
+</ul>
+<table><thead><tr><th>الأداة</th><th>بتتأثر بـ</th><th>مع cache</th><th>مقاس على</th></tr></thead>
+<tbody><tr><td>Vite</td><td>عدد الملفات بس</td><td>2.3</td><td>MacBook M2: 9.6 ث. ThinkPad T14: 14 ث بـ Node 20 أقل من ربع دقيقة</td></tr>
+<tr><td>Webpack (Webpack 5، Babel كامل)</td><td>الـ plugins</td><td>حوالي 11</td><td>MacBook M2: 48 ث بـ Node 18 أقل من دقيقة، و61 ث على ThinkPad T14</td></tr></tbody></table>
+</div>
+<div class="messageInput_cKsPxg" contenteditable="true"><div>hزي ما انت شايف عملت screenshot قبل وبعد، تمام؟ الـ build بقى أسرع من غير أي cache خالص.</div><div>Vite 5 خدت بالك؟ السطر بتاعه 8 متلخبط.</div></div>
+</div></body></html>

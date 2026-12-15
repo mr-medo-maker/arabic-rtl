@@ -68,6 +68,41 @@ for (const cls of (css ? looks : [])) for (const on of [false, true]) {
     console.log(cls.c.join('+') + (cls.fits ? '[fits]' : '') + ' ' + (on ? 'ON ' : 'OFF') + ' ' + (ok ? 'ok  ' : 'BAD ') + JSON.stringify(r) + '  ' + text);
   }
 }
+// several lines in one box: every English line must stay left-to-right, Arabic lines right-to-left
+{
+  const L = looks.find(l => l.c.length > 1 && l.c[0] !== l.c[1] && !l.fits) || looks[0] || { c: ['x'], fits: false };
+  const lines = [
+    'newera-segment is down. The status page shows it as an outage and a resolved message follows when it recovers.',
+    'Thanks, that works now. One more question about the retry logic and the queue size.',
+    '> اتصالات الفحص: 32 لكل pod، 8 منهم يفضلوا مفتوحين على طول',
+    'هل القديم اتشال الحين عن stt اتحدث ولا لسه؟'
+  ];
+  for (const on of [false, true]) {
+    const p = await b.newPage({ viewport: { width: 900, height: 500 } });
+    await p.setContent(page(L));
+    await p.evaluate(() => { const i = document.getElementById('in'), m = document.getElementById('mi'); i.addEventListener('input', () => { m.textContent = i.innerText; }); });
+    if (on) await p.addScriptTag({ content: 'window.__arbBidiConfig={enabled:true};' + engine });
+    await p.click('#in');
+    for (let k = 0; k < lines.length; k++) { if (k) await p.keyboard.press('Shift+Enter'); await p.keyboard.type(lines[k]); }
+    await p.waitForTimeout(200);
+    const res = await p.evaluate(() => {
+      const i = document.getElementById('in'); i.normalize(); const t = i.firstChild, v = t.data, out = [];
+      let start = 0;
+      for (const ln of v.split('\n')) {
+        // the line's first and last characters, punctuation included: an RTL paragraph puts a final '.' on the far left
+        const f = start + ln.search(/\S/), l = start + ln.replace(/\s+$/, '').length - 1;
+        const x = k => { const r = document.createRange(); r.setStart(t, k); r.setEnd(t, k + 1); return r.getBoundingClientRect().left; };
+        out.push(x(f) > x(l) ? 'rtl' : 'ltr'); start += ln.length + 1;
+      }
+      return { shown: out, box: i.getAttribute('data-arb-dir') };
+    });
+    const want = ['ltr', 'ltr', 'rtl', 'rtl'];
+    const ok = res.shown.every((d, k) => d === want[k]);
+    if (on && !ok) fail++;
+    console.log(`multi-line ${on ? 'ON ' : 'OFF'} ${ok ? 'ok  ' : 'BAD '}${JSON.stringify(res)}`);
+    await p.close();
+  }
+}
 // double-click inside the prompt box (contenteditable) and a textarea selects the whole English thing
 {
   const L = looks.find(l => l.c.length > 1 && l.c[0] !== l.c[1] && !l.fits) || looks[0] || { c: ['x'], fits: false };

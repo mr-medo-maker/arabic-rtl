@@ -99,6 +99,25 @@
     return a && a * RATIO >= l ? 'rtl' : 'ltr';
   }
 
+  /* Prompt boxes: the browser already gives each line its own direction from its first letter
+   * (unicode-bidi: plaintext), which is right for most lines. One direction for the whole box is only
+   * worth it when it gets more text right than that: count the letters each choice would show in the
+   * wrong direction and keep the cheapest; null = leave the native per-line behaviour. */
+  var FIRST_STRONG = /[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF]|[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+  function decideEditable(text) {
+    var lines = text.split('\n'), plain = 0, asRtl = 0, asLtr = 0;
+    for (var i = 0; i < lines.length; i++) {
+      var ln = lines[i], maj = decideText(ln);
+      if (!maj) continue;
+      var w = (ln.match(RTL_RE) || []).length + (ln.match(LTR_RE) || []).length;
+      var f = ln.match(FIRST_STRONG), first = f && RTL_ONE.test(f[0]) ? 'rtl' : 'ltr';
+      if (maj !== first) plain += w;
+      if (maj === 'ltr') asRtl += w; else asLtr += w;
+    }
+    if (plain <= asRtl && plain <= asLtr) return null;
+    return asRtl <= asLtr ? 'rtl' : 'ltr';
+  }
+
   var displayCache = new WeakMap();
   function isInline(el) {
     var d = displayCache.get(el);
@@ -181,7 +200,10 @@
 
   function applyHost(h) {
     var el = h.el;
-    var dir = decide(el);
+    if (el.previousElementSibling && mirrorOf(el.previousElementSibling) === el && el.previousElementSibling.isContentEditable) return; // follows its editable (syncMirror)
+    var editable = el.isContentEditable && !(el.parentElement && el.parentElement.isContentEditable);
+    var dir = editable ? decideEditable(el.innerText || '') : decide(el);
+    if (editable && !dir) { unmark(el); return; }
     // Non-semantic hosts (UI rows, labels) are only touched when they actually need RTL.
     if (!h.block && dir !== 'rtl') { unmark(el); setIsolation(el, false); return; }
     if (!dir) { unmark(el); setIsolation(el, false); return; }
@@ -208,8 +230,14 @@
     if (!dir || (WEB && dir === 'ltr' && !c.hasAttribute('data-arb-dir'))) unmark(c); else mark(c, dir, false);
   }
   function applyField(f) {
-    var dir = decideText(f.value || '');
-    if (!dir) { unmark(f); return; }
+    var dir = f.tagName === 'TEXTAREA' ? decideEditable(f.value || '') : decideText(f.value || '');
+    if (!dir) {
+      unmark(f);
+      if (f.tagName === 'TEXTAREA' && /[A-Za-z\u0590-\u08FF]/.test(f.value || '')) { f.style.setProperty('unicode-bidi', 'plaintext'); f.style.setProperty('text-align', 'start'); }
+      else { f.style.removeProperty('unicode-bidi'); f.style.removeProperty('text-align'); }
+      return;
+    }
+    f.style.removeProperty('unicode-bidi');
     mark(f, dir, true);
     if (dir === 'rtl') f.style.setProperty('text-align', 'right'); else f.style.removeProperty('text-align');
   }
@@ -239,7 +267,7 @@
       try { new ResizeObserver(again).observe(ed); } catch (e) {}
       new MutationObserver(again).observe(ed, { attributes: true, attributeFilter: ['data-draft-fits', 'class', 'style'] });
     }
-    if (!enabled || !ed.hasAttribute('data-arb-dir')) { unsyncMirror(m); return; }
+    if (!enabled || !ed.hasAttribute('data-arb-dir')) { unmark(m); unsyncMirror(m); return; }
     if (m.getAttribute('data-arb-dir') !== ed.getAttribute('data-arb-dir')) mark(m, ed.getAttribute('data-arb-dir'), false);
     for (var k = 0; k < 4; k++) {
       var a = contentEdges(ed), b = contentEdges(m), dl = a[0] - b[0], dr = b[1] - a[1];
@@ -432,6 +460,8 @@
     else {
       var els = document.querySelectorAll('[data-arb-dir]');
       for (var i = 0; i < els.length; i++) { unmark(els[i]); els[i].removeAttribute('data-arb-auto'); if (/^(TEXTAREA|INPUT)$/.test(els[i].tagName)) els[i].style.removeProperty('text-align'); }
+      var tas = document.querySelectorAll('textarea[style*="plaintext"]');
+      for (var j = 0; j < tas.length; j++) { tas[j].style.removeProperty('unicode-bidi'); tas[j].style.removeProperty('text-align'); }
       stripAll();
       syncAllMirrors();
     }

@@ -1,6 +1,8 @@
 # On every push to main: run all tests. If they pass and a version number changed, publish:
 #   package.json "version"          → VS Code Marketplace (+ Open VSX if OVSX_PAT is set)
 #   browser/manifest.json "version" → Firefox Add-ons (listed; Mozilla reviews it)
+#   either one                       → a new GitHub Release with the Chrome zip, a signed Firefox .xpi
+#                                      (unlisted, version X.Y.Z.1, signed in minutes) and the .vsix
 name: test-and-release
 on:
   push:
@@ -29,7 +31,7 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write   # create the GitHub Release
       id-token: write   # VS Code Marketplace trusted publishing (no token needed)
     steps:
       - uses: actions/checkout@v5
@@ -58,3 +60,30 @@ jobs:
           ./build-browser.sh
           npx -y web-ext sign --source-dir dist/firefox --artifacts-dir dist --channel listed \
             --approval-timeout 0 --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET"
+      - name: GitHub Release (download links stay current)
+        if: steps.v.outputs.vscode == 'true' || steps.v.outputs.firefox == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          set -e
+          ./build-browser.sh
+          npx -y @vscode/vsce package -o dist/arabic-rtl-vscode.vsix
+          PKG=$(node -p "require('./package.json').version")
+          FX=$(node -p "require('./browser/manifest.json').version")
+          mkdir -p dist/signed
+          if [ "${{ steps.v.outputs.firefox }}" = true ]; then
+            rm -rf dist/firefox-unlisted && cp -R dist/firefox dist/firefox-unlisted
+            node -e "const f='dist/firefox-unlisted/manifest.json',m=require('./'+f);m.version='$FX.1';require('fs').writeFileSync(f,JSON.stringify(m,null,2))"
+            npx -y web-ext sign --source-dir dist/firefox-unlisted --artifacts-dir dist/signed --channel unlisted \
+              --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET"
+            mv dist/signed/*.xpi dist/arabic-rtl-firefox.xpi
+          else
+            gh release download -p arabic-rtl-firefox.xpi -D dist   # Firefox unchanged: keep the signed file
+          fi
+          TAG="v$PKG-firefox$FX"
+          gh release create "$TAG" dist/arabic-rtl-chrome.zip dist/arabic-rtl-firefox.xpi dist/arabic-rtl-vscode.vsix \
+            --title "Arabic RTL $PKG (Firefox $FX)" --latest \
+            --notes "Chrome / Brave / Edge: unzip arabic-rtl-chrome.zip, open chrome://extensions, turn on Developer mode, Load unpacked. Firefox: open arabic-rtl-firefox.xpi in Firefox. VS Code: install from the Marketplace (search Arabic RTL)." \
+            || gh release upload "$TAG" dist/arabic-rtl-chrome.zip dist/arabic-rtl-firefox.xpi dist/arabic-rtl-vscode.vsix --clobber

@@ -18,7 +18,7 @@ if (!css) console.log('SKIP caret check: Claude Code is not installed here (its 
 for (const c of sets) { looks.push({ c: [base, c], fits: false }); if (c !== base) looks.push({ c: [base, c], fits: true }); }
 const engine = fs.readFileSync(new URL('../media/engine.js', import.meta.url), 'utf8');
 const page = L => { const k = n => L.c.map(c => n + '_' + c).join(' '); return `<!doctype html><html><head><style>${css || STAND_IN}</style><style>body{background:#1e1e1e;color:#ddd;font:13px system-ui;width:520px}</style></head>
-<body data-look="new"><div class="${k('inputContainer')}"><div class="${k('messageInputContainer')}">
+<body data-look="new"><div class="${k('inputContainer')}" style="width:500px"><div class="${k('messageInputContainer')}" style="width:500px">
 <div id="in" contenteditable="plaintext-only" class="${k('messageInput')}" ${L.fits ? 'data-draft-fits' : ''} role="textbox"></div>
 <div id="mi" class="${k('mentionMirror')}" aria-hidden="true"></div></div></div>
 </body></html>`; };
@@ -102,6 +102,26 @@ for (const cls of (css ? looks : [])) for (const on of [false, true]) {
     const ok = res.shown.every((d, k) => d === want[k]);
     if (on && !ok) fail++;
     console.log(`multi-line ${on ? 'ON ' : 'OFF'} ${ok ? 'ok  ' : 'BAD '}${JSON.stringify(res)}`);
+    await p.close();
+  }
+}
+// empty box: the caret starts on the right with the extension on, on the left with it off; English typed after still goes LTR
+{
+  const L = looks.find(l => l.c.length > 1 && l.c[0] !== l.c[1] && !l.fits) || looks[0] || { c: ['x'], fits: false };
+  for (const on of [false, true]) {
+    const p = await b.newPage({ viewport: { width: 900, height: 400 } });
+    await p.setContent(page(L));
+    await p.evaluate(() => { const i = document.getElementById('in'), m = document.getElementById('mi'); i.addEventListener('input', () => { m.textContent = i.innerText; }); });
+    if (on) await p.addScriptTag({ content: 'window.__arbBidiConfig={enabled:true};' + engine });
+    await p.click('#in'); await p.keyboard.type(' '); await p.waitForTimeout(150);
+    const side = await p.evaluate(() => { const i = document.getElementById('in'), q = getSelection().getRangeAt(0).getBoundingClientRect(), b = i.getBoundingClientRect(); return JSON.stringify([q.left > b.left + b.width / 2 ? 'right' : 'left', Math.round(q.left), Math.round(b.left), Math.round(b.width), getComputedStyle(i).direction, i.getAttribute('data-arb-base')]); }).then(JSON.parse);
+    const sideInfo = side.slice(1); side.length = 1; const sideS = side[0];
+    await p.keyboard.press('Backspace'); await p.keyboard.type('hello there.'); await p.waitForTimeout(150);
+    const eng = await p.evaluate(() => { const t = document.getElementById('in').firstChild, x = k => { const r = document.createRange(); r.setStart(t, k); r.setEnd(t, k + 1); return r.getBoundingClientRect().left; }; return x(0) < x(t.data.length - 1) ? 'ltr' : 'rtl'; });
+    const mi = await p.evaluate(() => { const i = document.getElementById('in'), m = document.getElementById('mi'); const t = i.firstChild, u = m.firstChild, at = (n, k) => { const g = document.createRange(); g.setStart(n, k); g.collapse(true); return g.getClientRects()[0].left; }; let w = 0; for (let k = 0; k <= t.data.length; k++) w = Math.max(w, Math.abs(at(t, k) - at(u, k))); return Math.round(w); });
+    const ok = sideS === (on ? 'right' : 'left') && eng === 'ltr' && mi <= 1;
+    if (!ok) fail++;
+    console.log(`empty-box ${on ? 'ON ' : 'OFF'} ${ok ? 'ok  ' : 'BAD '}caret ${sideS} ${JSON.stringify(sideInfo)}, English line ${eng}, caret/text gap ${mi}px`);
     await p.close();
   }
 }

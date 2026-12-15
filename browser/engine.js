@@ -26,6 +26,8 @@
   /* ---------- styles ---------- */
   var BIDI_CSS = [
     '[data-arb-dir]{unicode-bidi:isolate!important}',
+    /* empty prompt box (no letters yet): the caret starts on the right; the first letter typed takes over */
+    '[data-arb-base="rtl"]:not([data-arb-dir]){direction:rtl!important;unicode-bidi:isolate!important}',
     '[data-arb-dir="rtl"]{direction:rtl!important}',
     '[data-arb-dir="rtl"]:not([data-arb-inline]){text-align:right!important}',
     '[data-arb-dir="ltr"]{direction:ltr!important}',
@@ -267,8 +269,11 @@
       try { new ResizeObserver(again).observe(ed); } catch (e) {}
       new MutationObserver(again).observe(ed, { attributes: true, attributeFilter: ['data-draft-fits', 'class', 'style'] });
     }
-    if (!enabled || !ed.hasAttribute('data-arb-dir')) { unmark(m); unsyncMirror(m); return; }
-    if (m.getAttribute('data-arb-dir') !== ed.getAttribute('data-arb-dir')) mark(m, ed.getAttribute('data-arb-dir'), false);
+    var base = ed.getAttribute('data-arb-base');
+    if (base) m.setAttribute('data-arb-base', base); else m.removeAttribute('data-arb-base');
+    if (!enabled || !(ed.hasAttribute('data-arb-dir') || base)) { unmark(m); unsyncMirror(m); return; }
+    if (!ed.hasAttribute('data-arb-dir')) unmark(m);
+    else if (m.getAttribute('data-arb-dir') !== ed.getAttribute('data-arb-dir')) mark(m, ed.getAttribute('data-arb-dir'), false);
     for (var k = 0; k < 4; k++) {
       var a = contentEdges(ed), b = contentEdges(m), dl = a[0] - b[0], dr = b[1] - a[1];
       if (Math.abs(dl) < 0.5 && Math.abs(dr) < 0.5) return;
@@ -294,7 +299,13 @@
   }
   function syncAllMirrors() {
     var eds = document.querySelectorAll('[contenteditable]');
-    for (var i = 0; i < eds.length; i++) if (!(eds[i].parentElement && eds[i].parentElement.isContentEditable)) syncMirror(eds[i]);
+    for (var i = 0; i < eds.length; i++) {
+      var ed = eds[i];
+      if (ed.parentElement && ed.parentElement.isContentEditable) continue;
+      // VS Code panel: an empty prompt box starts on the right; once there are letters each line follows its own text
+      if (enabled && !WEB && !ed.hasAttribute('data-arb-dir') && !/[A-Za-z\u00C0-\u024F\u0370-\u04FF\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(ed.textContent)) ed.setAttribute('data-arb-base', 'rtl'); else ed.removeAttribute('data-arb-base');
+      syncMirror(ed);
+    }
   }
 
   /* ---------- Latin-run isolation ----------

@@ -79,8 +79,8 @@ The same engine works on every website with Arabic in it:
 
 | Browser | Install |
 |---|---|
-| **Firefox** | Firefox Add-ons: under review, the link will be added here. Meanwhile: run `./build-browser.sh`, then *Load Temporary Add-on* in `about:debugging` → `dist/firefox/manifest.json`. |
-| **Chrome / Brave / Edge** | Not on the Chrome Web Store (yet). Clone this repo, run `./build-browser.sh`, open `chrome://extensions`, turn on *Developer mode*, then *Load unpacked* → the `browser/` folder. |
+| **Firefox** | [Download arabic-rtl-firefox.xpi](https://github.com/mr-medo-maker/arabic-rtl/releases/latest/download/arabic-rtl-firefox.xpi) and click *Add*. It's signed by Mozilla and installs permanently. The Firefox Add-ons store listing is waiting for Mozilla's review. |
+| **Chrome / Brave / Edge** | Not on the Chrome Web Store yet. [Download arabic-rtl-chrome.zip](https://github.com/mr-medo-maker/arabic-rtl/releases/latest/download/arabic-rtl-chrome.zip), unzip it, open `chrome://extensions`, turn on *Developer mode*, then *Load unpacked* → the unzipped folder. |
 
 **The tool is not published yet to the Chrome Web Store** (it needs a paid developer account).
 If you're willing to pay and publish it for everyone, you're very welcome to: please open an issue so

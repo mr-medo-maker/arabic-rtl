@@ -35,7 +35,11 @@
     'pre:not([dir]){direction:ltr!important;text-align:left!important;unicode-bidi:isolate!important}',
     ':not(pre)>code,kbd,samp{direction:ltr!important;unicode-bidi:isolate!important}',
     'table[data-arb-dir="rtl"] th,table[data-arb-dir="rtl"] td{text-align:right}'
-  ].join('\n');
+  ].concat(WEB ? [
+    /* website editors (LinkedIn, Quill, ProseMirror…) own their DOM: never write into them, style only.
+       Each paragraph takes the direction of its own first letter. */
+    '[contenteditable]:not([contenteditable="false"]) :is(p,div,li,h1,h2,h3,h4,blockquote),[contenteditable]:not([contenteditable="false"]):not(:has(p,div,li)){unicode-bidi:plaintext!important;text-align:start!important}'
+  ] : []).join('\n');
   var UI_CSS = [
     /* the button itself carries the state: gray = natural view, orange = Arabic RTL */
     '#arb-bidi-toggle{position:relative;flex-shrink:0;align-self:center;width:20px;height:20px;margin:0 2px;padding:0;border:none;border-radius:4px;',
@@ -142,6 +146,7 @@
   function hostFor(node) {
     var el = node.nodeType === 3 ? node.parentElement : node;
     if (!el || el.id === 'arb-bidi-toggle' || inSkip(el)) return null;
+    if (WEB && el.isContentEditable) return null; // website editors: CSS only (see BIDI_CSS)
     for (var e = el; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
       if (BLOCK[e.tagName]) return { el: e, block: true };
       if (e.isContentEditable && !(e.parentElement && e.parentElement.isContentEditable)) return { el: e, block: true };
@@ -300,6 +305,7 @@
     m.__arbPad = null;
   }
   function syncAllMirrors() {
+    if (WEB) return; // Claude Code prompt box only
     var eds = document.querySelectorAll('[contenteditable]');
     for (var i = 0; i < eds.length; i++) {
       var ed = eds[i];
@@ -610,7 +616,7 @@
       var t = e.target;
       if (!enabled || !t) return;
       if (/^(TEXTAREA|INPUT)$/.test(t.tagName)) applyField(t);
-      else if (t.isContentEditable) queue(t);
+      else if (t.isContentEditable && !WEB) queue(t);
     }, true);
     if (enabled) fullScan();
   }

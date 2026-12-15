@@ -214,6 +214,61 @@
     if (dir === 'rtl') f.style.setProperty('text-align', 'right'); else f.style.removeProperty('text-align');
   }
 
+  /* ---------- prompt-box overlay ----------
+   * Chat inputs often draw the visible text in an aria-hidden mirror laid over a transparent
+   * contenteditable that only shows the caret (Claude Code does). In RTL the editable's scrollbar
+   * gutter jumps to the left while the mirror keeps its right-hand spacer, so caret and text drift
+   * apart. Re-align the mirror's content box to the editable's, measured, whatever the cause. */
+  function mirrorOf(ed) {
+    var m = ed.nextElementSibling;
+    if (!m || m.getAttribute('aria-hidden') !== 'true' || getComputedStyle(m).position !== 'absolute') return null;
+    return m;
+  }
+  function contentEdges(e) {
+    var r = e.getBoundingClientRect(), cs = getComputedStyle(e);
+    var l = r.left + e.clientLeft + parseFloat(cs.paddingLeft);
+    return [l, r.left + e.clientLeft + e.clientWidth - parseFloat(cs.paddingRight)];
+  }
+  function syncMirror(ed) {
+    var m = mirrorOf(ed);
+    if (!m) return;
+    if (!ed.__arbWatch) {
+      // the scrollbar comes and goes as the draft grows (Claude flips data-draft-fits): re-align then too
+      var again = function () { syncMirror(ed); };
+      ed.__arbWatch = true;
+      try { new ResizeObserver(again).observe(ed); } catch (e) {}
+      new MutationObserver(again).observe(ed, { attributes: true, attributeFilter: ['data-draft-fits', 'class', 'style'] });
+    }
+    if (!enabled || !ed.hasAttribute('data-arb-dir')) { unsyncMirror(m); return; }
+    if (m.getAttribute('data-arb-dir') !== ed.getAttribute('data-arb-dir')) mark(m, ed.getAttribute('data-arb-dir'), false);
+    for (var k = 0; k < 4; k++) {
+      var a = contentEdges(ed), b = contentEdges(m), dl = a[0] - b[0], dr = b[1] - a[1];
+      if (Math.abs(dl) < 0.5 && Math.abs(dr) < 0.5) return;
+      if (!m.__arbPad) m.__arbPad = SYNC_PROPS.map(function (p) { return [m.style.getPropertyValue(p), m.style.getPropertyPriority(p)]; });
+      var cs = getComputedStyle(m);
+      [['left', dl], ['right', dr]].forEach(function (x) {
+        var pad = parseFloat(cs['padding' + (x[0] === 'left' ? 'Left' : 'Right')]) + x[1];
+        if (pad < 0) { // not enough padding: take the rest from that side's (transparent) border spacer
+          var bw = parseFloat(cs['border' + (x[0] === 'left' ? 'Left' : 'Right') + 'Width']);
+          m.style.setProperty('border-' + x[0] + '-width', Math.max(0, bw + pad) + 'px', 'important');
+          pad = 0;
+        }
+        m.style.setProperty('padding-' + x[0], pad + 'px', 'important');
+      });
+    }
+  }
+  var SYNC_PROPS = ['padding-left', 'padding-right', 'border-left-width', 'border-right-width'];
+  function unsyncMirror(m) {
+    var o = m.__arbPad;
+    if (!o) return;
+    SYNC_PROPS.forEach(function (p, i) { if (o[i][0]) m.style.setProperty(p, o[i][0], o[i][1]); else m.style.removeProperty(p); });
+    m.__arbPad = null;
+  }
+  function syncAllMirrors() {
+    var eds = document.querySelectorAll('[contenteditable]');
+    for (var i = 0; i < eds.length; i++) if (!(eds[i].parentElement && eds[i].parentElement.isContentEditable)) syncMirror(eds[i]);
+  }
+
   /* ---------- Latin-run isolation ----------
    * Unicode glues a number to the English word before it ("ThinkPad T14: 14" becomes one LTR block),
    * which separates the number from its Arabic unit. Wrapping each English run in invisible
@@ -271,15 +326,45 @@
     sel.setBaseAndExtent(first, s0, last, e0);
     return true;
   }
+  var CODE_EDITORS = '.monaco-editor,.CodeMirror,.cm-editor,.ace_editor';
+  /* best range to select around [a,b) in text v: the English phrase or the space-free chunk */
+  function pickRange(v, a, b) {
+    if (!/[A-Za-z0-9]/.test(v.slice(a, b))) return null;
+    var best = null;
+    // 1) the English phrase (words joined by spaces)
+    RUN_RE.lastIndex = 0; var m;
+    while ((m = RUN_RE.exec(v))) {
+      if (m.index <= a && b <= m.index + m[0].length + 1) { best = [m.index, m.index + m[0].length]; break; }
+      if (m.index > b) break;
+    }
+    // 2) the space-free chunk around the click, if it has no Arabic in it (paths, file names, URLs)
+    var cs = a, ce = b;
+    while (cs > 0 && !/\s/.test(v[cs - 1])) cs--;
+    while (ce < v.length && !/\s/.test(v[ce])) ce++;
+    var chunk = v.slice(cs, ce), lead = chunk.match(/^[\s"'«»(\[{<،؛؟⁦⁩]*/)[0].length;
+    var core = chunk.replace(DBL_TRIM, '');
+    if (core && /[A-Za-z]/.test(core) && !RTL_ONE.test(core) && /[\/.\-_@:]/.test(core.replace(/[⁦⁩]/g, ''))) {
+      var c0 = cs + lead, c1 = c0 + core.length;
+      if (c0 <= a && (!best || c1 - c0 > best[1] - best[0])) best = [c0, c1];
+    }
+    return best && (best[0] !== a || best[1] !== b) ? best : null;
+  }
   document.addEventListener('dblclick', function (ev) {
     if (!enabled) return;
     var target = ev.target && ev.target.nodeType === 1 ? ev.target : null;
     setTimeout(function () {
+      if (target && target.closest('pre,' + CODE_EDITORS + ',#arb-bidi-toggle')) return;
+      // text fields (textarea / input) keep their own selection model
+      if (target && /^(TEXTAREA|INPUT)$/.test(target.tagName)) {
+        if (target.selectionStart == null || !(getComputedStyle(target).direction === 'rtl' || RTL_ONE.test(target.value))) return;
+        var fr = pickRange(target.value, target.selectionStart, target.selectionEnd);
+        if (fr) target.setSelectionRange(fr[0], fr[1]);
+        return;
+      }
       var sel = document.getSelection();
       if (!sel) return;
-      if (target && target.closest('pre,textarea,input,[contenteditable],.monaco-editor,.CodeMirror,.cm-editor,.ace_editor,#arb-bidi-toggle')) return;
       // inline code / kbd / link inside RTL text: select the whole span (links don't always select on their own)
-      var box = target && target.closest(':not(pre)>code,kbd,samp,a');
+      var box = target && !target.isContentEditable && target.closest(':not(pre)>code,kbd,samp,a');
       if (box && box.parentElement && inRtlFlow(box.parentElement) && /[A-Za-z0-9]/.test(box.textContent) && !RTL_ONE.test(box.textContent) && box.textContent.length < 400) {
         if (selectBox(sel, box)) return;
       }
@@ -287,28 +372,10 @@
       var r = sel.getRangeAt(0), t = r.startContainer;
       if (t.nodeType !== 3 || r.endContainer !== t) return;
       var p = t.parentElement;
-      if (!p || p.closest('pre,textarea,input,[contenteditable],.monaco-editor,.CodeMirror,.cm-editor,.ace_editor')) return;
-      var v = t.nodeValue, a = r.startOffset, b = r.endOffset;
-      if (!/[A-Za-z0-9]/.test(v.slice(a, b))) return;
-      if (!inRtlFlow(p)) return;
-      var best = null;
-      // 1) the English phrase (words joined by spaces)
-      RUN_RE.lastIndex = 0; var m;
-      while ((m = RUN_RE.exec(v))) {
-        if (m.index <= a && b <= m.index + m[0].length + 1) { best = [m.index, m.index + m[0].length]; break; }
-        if (m.index > b) break;
-      }
-      // 2) the space-free chunk around the click, if it has no Arabic in it (paths, file names, URLs)
-      var cs = a, ce = b;
-      while (cs > 0 && !/\s/.test(v[cs - 1])) cs--;
-      while (ce < v.length && !/\s/.test(v[ce])) ce++;
-      var chunk = v.slice(cs, ce), lead = chunk.match(/^[\s"'«»(\[{<،؛؟⁦⁩]*/)[0].length;
-      var core = chunk.replace(DBL_TRIM, '');
-      if (core && /[A-Za-z]/.test(core) && !RTL_ONE.test(core) && /[\/.\-_@:]/.test(core.replace(/[⁦⁩]/g, ''))) {
-        var c0 = cs + lead, c1 = c0 + core.length;
-        if (c0 <= a && (!best || c1 - c0 > best[1] - best[0])) best = [c0, c1];
-      }
-      if (best && (best[0] !== a || best[1] !== b)) sel.setBaseAndExtent(t, best[0], t, best[1]);
+      if (!p || p.closest('pre,textarea,input,' + CODE_EDITORS)) return;
+      if (!inRtlFlow(p) && !RTL_ONE.test(t.nodeValue)) return;
+      var best = pickRange(t.nodeValue, r.startOffset, r.endOffset);
+      if (best) sel.setBaseAndExtent(t, best[0], t, best[1]);
     }, 0);
   }, true);
 
@@ -350,6 +417,7 @@
     hosts.forEach(function (h) { if (h.el.isConnected) applyHost(h); });
     var cs = Array.from(pendingContainers); pendingContainers.clear();
     cs.forEach(applyContainer);
+    syncAllMirrors();
     selfTest();
   }
   function fullScan() { if (document.body) { pendingNodes.add(document.body); flush(); } }
@@ -365,6 +433,7 @@
       var els = document.querySelectorAll('[data-arb-dir]');
       for (var i = 0; i < els.length; i++) { unmark(els[i]); els[i].removeAttribute('data-arb-auto'); if (/^(TEXTAREA|INPUT)$/.test(els[i].tagName)) els[i].style.removeProperty('text-align'); }
       stripAll();
+      syncAllMirrors();
     }
   }
 

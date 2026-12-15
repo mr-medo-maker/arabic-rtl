@@ -20,6 +20,7 @@ jobs:
       - run: node test/measure.mjs
       - run: node test/vscode-ui.mjs
       - run: node test/dblclick.mjs
+      - run: node test/inputbox.mjs
       - run: xvfb-run -a node test/browser-toggle.mjs
       - run: npx -y web-ext lint -s dist/firefox
       - run: npx -y @vscode/vsce package

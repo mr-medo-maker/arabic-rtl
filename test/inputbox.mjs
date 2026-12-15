@@ -1,0 +1,101 @@
+// Prompt-box test: Claude's input is a transparent contenteditable (caret) under a mirror div (visible text).
+// Both must lay out identically, or the caret appears away from the text. Compares the caret position at
+// every offset in the input vs the same offset in the mirror, with the engine off and on.
+import { chromium, shellOpts } from './_pw.mjs';
+import fs from 'fs';
+import path from 'path';
+import os from 'os';
+const ext = path.join(os.homedir(), '.vscode/extensions');
+const claude = fs.existsSync(ext) ? fs.readdirSync(ext).filter(d => d.startsWith('anthropic.claude-code-')).sort().pop() : null;
+const css = claude ? fs.readFileSync(path.join(ext, claude, 'webview/newLook.css'), 'utf8') : '';
+// Claude's new look stacks two class sets on the same elements (base + new-look); test each variant Claude ships.
+const sets = [...new Set([...css.matchAll(/messageInput_([A-Za-z0-9-]+)[{ :\[]/g)].map(m => m[1]))];
+const base = sets.find(c => new RegExp('\\.mentionMirror_' + c + '\\{[^}]*position:absolute').test(css)) || sets[0];
+const looks = [];
+if (!css) console.log('SKIP caret check: Claude Code is not installed here (its stylesheet is needed)');
+for (const c of sets) { looks.push({ c: [base, c], fits: false }); if (c !== base) looks.push({ c: [base, c], fits: true }); }
+const engine = fs.readFileSync(new URL('../media/engine.js', import.meta.url), 'utf8');
+const page = L => { const k = n => L.c.map(c => n + '_' + c).join(' '); return `<!doctype html><html><head><style>${css}</style><style>body{background:#1e1e1e;color:#ddd;font:13px system-ui;width:520px}</style></head>
+<body data-look="new"><div class="${k('inputContainer')}"><div class="${k('messageInputContainer')}">
+<div id="in" contenteditable="plaintext-only" class="${k('messageInput')}" ${L.fits ? 'data-draft-fits' : ''} role="textbox"></div>
+<div id="mi" class="${k('mentionMirror')}" aria-hidden="true"></div></div></div>
+</body></html>`; };
+const CASES = [
+  'hi ثم كلام عربي A10G مع 90 طلب في الثانية',
+  'الحد لكل مفتاح: max_inflight لكل الموديلات، أو',
+  'Node 20 بيبني المشروع في 12 ثانية بس',
+  'كلام عربي بس من غير أي إنجليزي',
+  'هل في مشكله لو بدات بموضوع ال s2s المؤجل الحين؟ الحد لكل مفتاح على كل موديل: 32 طلب مفتوح في نفس اللحظة وانا عاوز طبقات ال rate limiting من الاول للاخد على كل مودل',
+  'max_inflight_by_model أو حد لكل مفتاح لوحده: max_inflight لكل الموديلات'
+];
+const b = await chromium.launch(shellOpts);
+let fail = 0;
+for (const cls of (css ? looks : [])) for (const on of [false, true]) {
+  for (const text of CASES) {
+    const html = page(cls);
+    const p = await b.newPage({ viewport: { width: 560, height: 400 } });
+    await p.setContent(html);
+    await p.evaluate(() => { const i = document.getElementById('in'), m = document.getElementById('mi'); i.addEventListener('input', () => { m.textContent = i.innerText; }); });
+    if (on) { await p.addScriptTag({ content: 'window.__arbBidiConfig={enabled:true};' + engine }); }
+    await p.click('#in');
+    await p.keyboard.type(text);
+    await p.waitForTimeout(150);
+    const measureNow = () => p.evaluate(() => {
+      const i = document.getElementById('in'), m = document.getElementById('mi');
+      i.normalize(); m.normalize(); const ti = i.firstChild, tm = m.firstChild; if (!ti || !tm || ti.nodeType!==3 || tm.nodeType!==3) return { err: 'no text', a: i.innerHTML.slice(0,80), b: m.innerHTML.slice(0,80) };
+      const at = (t, k) => { const g = document.createRange(); g.setStart(t, k); g.collapse(true); const rc = g.getClientRects()[0] || g.getBoundingClientRect(); return [rc.left, rc.top]; };
+      let worst = 0, where = -1;
+      for (let k = 0; k <= ti.data.length; k++) { const a = at(ti, k), c = at(tm, k); const d = Math.max(Math.abs(a[0] - c[0]), Math.abs(a[1] - c[1])); if (d > worst) { worst = d; where = k; } }
+      return { worst: Math.round(worst), where, dirIn: getComputedStyle(i).direction, dirMi: getComputedStyle(m).direction, len: ti.data.length };
+    });
+    let r = await measureNow();
+    if (on && r.worst <= 1) {
+      // the draft outgrows the box (Claude flips data-draft-fits) and later the user switches the extension off
+      await p.evaluate(() => { const i = document.getElementById('in'); i.toggleAttribute('data-draft-fits'); });
+      await p.waitForTimeout(120);
+      const r2 = await measureNow(); if (r2.worst > 1) r = { ...r2, step: 'resize' };
+      if (r.worst <= 1) {
+        await p.evaluate(() => window.__arbBidi.apply(false));
+        await p.waitForTimeout(120);
+        const r3 = await measureNow();
+        const left = await p.evaluate(() => document.getElementById('mi').getAttribute('style'));
+        if (r3.worst > 1 || left) r = { ...r3, step: 'off', style: left };
+      }
+    }
+    await p.close();
+    const ok = r.worst <= 1;
+    if (on && !ok) fail++;
+    console.log(cls.c.join('+') + (cls.fits ? '[fits]' : '') + ' ' + (on ? 'ON ' : 'OFF') + ' ' + (ok ? 'ok  ' : 'BAD ') + JSON.stringify(r) + '  ' + text);
+  }
+}
+// double-click inside the prompt box (contenteditable) and a textarea selects the whole English thing
+{
+  const L = looks.find(l => l.c.length > 1 && l.c[0] !== l.c[1] && !l.fits) || looks[0] || { c: ['x'], fits: false };
+  const text = 'جرب max_inflight_by_model مع ملف /Users/demo/notes/todo.md على MacBook Air M2 بسرعة';
+  const want = { inflight: 'max_inflight_by_model', notes: '/Users/demo/notes/todo.md', Air: 'MacBook Air M2' };
+  for (const kind of ['editable', 'textarea']) {
+    const p = await b.newPage({ viewport: { width: 760, height: 400 } });
+    await p.setContent(kind === 'editable' ? page(L) : '<!doctype html><body><textarea id="in" style="width:600px;height:120px;font:15px system-ui"></textarea></body>');
+    if (kind === 'editable') await p.evaluate(() => { const i = document.getElementById('in'), m = document.getElementById('mi'); i.addEventListener('input', () => { m.textContent = i.innerText; }); });
+    await p.addScriptTag({ content: 'window.__arbBidiConfig={enabled:true};' + engine });
+    await p.click('#in'); await p.keyboard.type(text); await p.waitForTimeout(150);
+    for (const [w, exp] of Object.entries(want)) {
+      const at = text.indexOf(w) + 1;
+      let got;
+      if (kind === 'editable') {
+        const pt = await p.evaluate(k => { const t = document.getElementById('in').firstChild; const r = document.createRange(); r.setStart(t, k); r.setEnd(t, k + 1); const q = r.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; }, at);
+        await p.mouse.dblclick(pt.x, pt.y); await p.waitForTimeout(80);
+        got = await p.evaluate(() => getSelection().toString());
+      } else {
+        // a textarea has no text ranges to aim at: emulate the native word selection, then the dblclick event
+        got = await p.evaluate(([k, w]) => { const t = document.getElementById('in'); t.focus(); t.setSelectionRange(k - 1, k - 1 + w.length); t.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); return new Promise(r => setTimeout(() => r(t.value.slice(t.selectionStart, t.selectionEnd)), 30)); }, [at, w]);
+      }
+      const ok = got === exp; if (!ok) fail++;
+      console.log(`dblclick ${kind} ${ok ? 'ok  ' : 'BAD '}${w} → "${got}"${ok ? '' : ' (want "' + exp + '")'}`);
+    }
+    await p.close();
+  }
+}
+await b.close();
+console.log(fail ? 'FAIL' : 'PASS');
+if (fail) process.exitCode = 1;

@@ -8,6 +8,8 @@ import os from 'os';
 const ext = path.join(os.homedir(), '.vscode/extensions');
 const claude = fs.existsSync(ext) ? fs.readdirSync(ext).filter(d => d.startsWith('anthropic.claude-code-')).sort().pop() : null;
 const css = claude ? fs.readFileSync(path.join(ext, claude, 'webview/newLook.css'), 'utf8') : '';
+// without Claude (CI): a minimal stand-in with the same idea, per-line direction in a plain-text box
+const STAND_IN = '.messageInput_x{unicode-bidi:plaintext;white-space:pre-wrap;padding:10px;position:relative;z-index:1;color:#0000;caret-color:#ddd}.messageInputContainer_x{position:relative}.mentionMirror_x{unicode-bidi:plaintext;white-space:pre-wrap;padding:10px;position:absolute;inset:0;pointer-events:none}';
 // Claude's new look stacks two class sets on the same elements (base + new-look); test each variant Claude ships.
 const sets = [...new Set([...css.matchAll(/messageInput_([A-Za-z0-9-]+)[{ :\[]/g)].map(m => m[1]))];
 const base = sets.find(c => new RegExp('\\.mentionMirror_' + c + '\\{[^}]*position:absolute').test(css)) || sets[0];
@@ -15,7 +17,7 @@ const looks = [];
 if (!css) console.log('SKIP caret check: Claude Code is not installed here (its stylesheet is needed)');
 for (const c of sets) { looks.push({ c: [base, c], fits: false }); if (c !== base) looks.push({ c: [base, c], fits: true }); }
 const engine = fs.readFileSync(new URL('../media/engine.js', import.meta.url), 'utf8');
-const page = L => { const k = n => L.c.map(c => n + '_' + c).join(' '); return `<!doctype html><html><head><style>${css}</style><style>body{background:#1e1e1e;color:#ddd;font:13px system-ui;width:520px}</style></head>
+const page = L => { const k = n => L.c.map(c => n + '_' + c).join(' '); return `<!doctype html><html><head><style>${css || STAND_IN}</style><style>body{background:#1e1e1e;color:#ddd;font:13px system-ui;width:520px}</style></head>
 <body data-look="new"><div class="${k('inputContainer')}"><div class="${k('messageInputContainer')}">
 <div id="in" contenteditable="plaintext-only" class="${k('messageInput')}" ${L.fits ? 'data-draft-fits' : ''} role="textbox"></div>
 <div id="mi" class="${k('mentionMirror')}" aria-hidden="true"></div></div></div>

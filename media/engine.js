@@ -116,6 +116,8 @@
       if (maj !== first) plain += w;
       if (maj === 'ltr') asRtl += w; else asLtr += w;
     }
+    // RTL for the whole box when it costs nothing (all Arabic lines): then empty lines and the caret sit on the right too
+    if (asRtl <= plain && asRtl <= asLtr && (asLtr || plain)) return 'rtl';
     if (plain <= asRtl && plain <= asLtr) return null;
     return asRtl <= asLtr ? 'rtl' : 'ltr';
   }

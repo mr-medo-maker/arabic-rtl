@@ -116,7 +116,13 @@ for (const cls of (css ? looks : [])) for (const on of [false, true]) {
     await p.click('#in'); await p.keyboard.type(' '); await p.waitForTimeout(150);
     const side = await p.evaluate(() => { const i = document.getElementById('in'), q = getSelection().getRangeAt(0).getBoundingClientRect(), b = i.getBoundingClientRect(); return JSON.stringify([q.left > b.left + b.width / 2 ? 'right' : 'left', Math.round(q.left), Math.round(b.left), Math.round(b.width), getComputedStyle(i).direction, i.getAttribute('data-arb-base')]); }).then(JSON.parse);
     const sideInfo = side.slice(1); side.length = 1; const sideS = side[0];
-    await p.keyboard.press('Backspace'); await p.keyboard.type('hello there.'); await p.waitForTimeout(150);
+    // Arabic line, then a new empty line (Shift+Enter): the caret must stay on the right
+    await p.keyboard.press('Backspace'); await p.keyboard.type('سطر عربي فيه prompt tokenize وكلام تاني'); await p.keyboard.press('Shift+Enter'); await p.waitForTimeout(150);
+    await p.keyboard.type(' '); await p.waitForTimeout(100);
+    // a lone space on the new line has no direction of its own, like an empty line: measure where it lands
+    const side2 = await p.evaluate(() => { const i = document.getElementById('in'); i.normalize(); const t = i.firstChild, r = document.createRange(); r.setStart(t, t.data.length - 1); r.setEnd(t, t.data.length); const q = r.getBoundingClientRect(), b = i.getBoundingClientRect(); return (q.left > b.left + b.width / 2 ? 'right' : 'left') + ' x=' + Math.round(q.left) + ' box=' + i.getAttribute('data-arb-dir'); });
+    if (!side2.startsWith(on ? 'right' : 'left')) { fail++; console.log(`empty-line ${on ? 'ON ' : 'OFF'} BAD caret ${side2} on the new line under Arabic`); } else console.log(`empty-line ${on ? 'ON ' : 'OFF'} ok  caret ${side2} on the new line under Arabic`);
+    await p.keyboard.press('Control+A'); await p.keyboard.press('Meta+A'); await p.keyboard.press('Backspace'); await p.keyboard.type('hello there.'); await p.waitForTimeout(150);
     const eng = await p.evaluate(() => { const t = document.getElementById('in').firstChild, x = k => { const r = document.createRange(); r.setStart(t, k); r.setEnd(t, k + 1); return r.getBoundingClientRect().left; }; return x(0) < x(t.data.length - 1) ? 'ltr' : 'rtl'; });
     const mi = await p.evaluate(() => { const i = document.getElementById('in'), m = document.getElementById('mi'); const t = i.firstChild, u = m.firstChild, at = (n, k) => { const g = document.createRange(); g.setStart(n, k); g.collapse(true); return g.getClientRects()[0].left; }; let w = 0; for (let k = 0; k <= t.data.length; k++) w = Math.max(w, Math.abs(at(t, k) - at(u, k))); return Math.round(w); });
     const ok = sideS === (on ? 'right' : 'left') && eng === 'ltr' && mi <= 1;

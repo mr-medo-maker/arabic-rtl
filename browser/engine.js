@@ -14,7 +14,7 @@
   var INLINE = { SPAN: 1, A: 1, B: 1, I: 1, EM: 1, STRONG: 1, CODE: 1, BDI: 1, BDO: 1, BR: 1, KBD: 1, SMALL: 1, SUB: 1, SUP: 1, MARK: 1, U: 1, S: 1, DEL: 1, INS: 1, ABBR: 1, Q: 1, IMG: 1, WBR: 1, SAMP: 1, VAR: 1, TIME: 1 };
   var SKIP = 'pre,code,kbd,samp,.monaco-editor,.CodeMirror,.cm-editor,.ace_editor,.katex,math,svg,style,script,[data-code],[class*="codeBlockWrapper_"],[data-arb-skip]';
   var KEY = 'arbBidi';
-  var RATIO = 3; // RTL if arabic letters * RATIO >= latin letters (≈ 25%+ of letters)
+  var RATIO = 3; // RTL if arabic words * RATIO >= english words (≈ 25%+ of the words), or it starts in Arabic
 
   var CFG = window.__arbBidiConfig || {};
   var WEB = !!CFG.web; // browser mode: no in-page button, leave non-Arabic pages untouched
@@ -62,22 +62,85 @@
       var s = new CSSStyleSheet();
       s.replaceSync(css);
       document.adoptedStyleSheets = document.adoptedStyleSheets.concat([s]);
-      return { set: function (on) { s.disabled = !on; } };
+      return { set: function (on) { s.disabled = !on; }, css: function (c) { s.replaceSync(c); } };
     } catch (e) {
       var el = document.createElement('style');
       el.setAttribute('data-arb-skip', '');
       el.textContent = css;
       (document.head || document.documentElement).appendChild(el);
-      return { set: function (on) { el.disabled = !on; } };
+      return { set: function (on) { el.disabled = !on; }, css: function (c) { el.textContent = c; } };
     }
   }
-  var bidiSheet, uiSheet;
+  var bidiSheet, uiSheet, editorSheet;
+
+  /* ---------- website editors (browser mode) ----------
+   * LinkedIn, Quill, ProseMirror… rebuild anything written into them, so nothing is written there.
+   * Each line still gets its direction (same rule as everywhere), through a stylesheet the page
+   * cannot see: one rule per line, addressed by its position. */
+  var editorRoots = new Set(), editorTimer = 0;
+  function cssPath(el) {
+    var parts = [];
+    for (var e = el; e && e.nodeType === 1 && e !== document.documentElement; e = e.parentElement) {
+      if (e.id && /^[A-Za-z][\w-]*$/.test(e.id) && document.querySelectorAll('#' + e.id).length === 1) { parts.unshift('#' + e.id); return parts.join('>'); }
+      var i = 1; for (var sib = e.previousElementSibling; sib; sib = sib.previousElementSibling) i++;
+      parts.unshift(e.tagName.toLowerCase() + ':nth-child(' + i + ')');
+    }
+    return 'html>' + parts.join('>');
+  }
+  var EDITOR_BLOCK = /^(P|DIV|LI|H[1-6]|BLOCKQUOTE|PRE)$/;
+  function editorRules(root) {
+    var path = cssPath(root), rules = [], lines = [], rtlWords = 0, ltrWords = 0;
+    (function walk(el, sel, depth) {
+      for (var k = 0, c = el.firstElementChild; c; c = c.nextElementSibling) {
+        k++;
+        if (!EDITOR_BLOCK.test(c.tagName)) continue;
+        var cs = sel + '>:nth-child(' + k + ')';
+        if (depth < 3 && c.querySelector('p,div,li,h1,h2,h3,h4,h5,h6,blockquote')) { walk(c, cs, depth + 1); continue; }
+        if (c.tagName === 'PRE') { rules.push(cs + '{direction:ltr!important;text-align:left!important;unicode-bidi:isolate!important}'); continue; }
+        var d = decideText(c.textContent || '');
+        lines.push([cs, d]);
+        if (d === 'rtl') rtlWords++; else if (d === 'ltr') ltrWords++;
+      }
+    })(root, path, 0);
+    if (!lines.length) { // plain editor without block children: one direction for the box, or each line on its own
+      var d0 = decideEditable(root.innerText || '');
+      return [path + (d0 ? '{direction:' + d0 + '!important;unicode-bidi:isolate!important;text-align:' + (d0 === 'rtl' ? 'right' : 'left') + '!important}' : '{unicode-bidi:plaintext!important;text-align:start!important}')];
+    }
+    var base = rtlWords >= ltrWords && rtlWords ? 'rtl' : null; // empty lines follow the text around them
+    for (var j = 0; j < lines.length; j++) {
+      var dir = lines[j][1] || base;
+      rules.push(lines[j][0] + (dir ? '{direction:' + dir + '!important;unicode-bidi:isolate!important;text-align:' + (dir === 'rtl' ? 'right' : 'left') + '!important}' : '{unicode-bidi:plaintext!important;text-align:start!important}'));
+    }
+    return rules;
+  }
+  function editorRootOf(n) {
+    var el = n && (n.nodeType === 3 ? n.parentElement : n);
+    if (!el || !el.isContentEditable) return null;
+    while (el.parentElement && el.parentElement.isContentEditable) el = el.parentElement;
+    return el;
+  }
+  function queueEditor(n) {
+    var r = editorRootOf(n);
+    if (!r) return;
+    editorRoots.add(r);
+    if (!editorTimer) editorTimer = setTimeout(flushEditors, 60);
+  }
+  function flushEditors() {
+    editorTimer = 0;
+    if (!editorSheet) return;
+    var all = [];
+    editorRoots.forEach(function (r) {
+      if (!r.isConnected || !r.isContentEditable) { editorRoots.delete(r); return; }
+      all = all.concat(editorRules(r));
+    });
+    editorSheet.css(all.join('\n'));
+  }
 
   /* ---------- analysis ---------- */
   function inSkip(el) { return !!(el && el.closest && el.closest(SKIP)); }
 
   function count(root) {
-    var ar = 0, lat = 0, seen = 0;
+    var ar = 0, lat = 0, seen = 0, text = '';
     var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
     var t;
     while ((t = w.nextNode())) {
@@ -88,20 +151,28 @@
       var a = v.match(RTL_RE), l = v.match(LTR_RE);
       if (a) ar += a.length;
       if (l) lat += l.length;
+      text += v + " ";
       seen += v.length;
       if (seen > 4000) break;
     }
-    return { ar: ar, lat: lat };
+    return { ar: ar, lat: lat, text: text };
   }
   function decide(el) {
     var c = count(el);
     if (!c.ar && !c.lat) return null;
-    if (c.ar && c.ar * RATIO >= c.lat) return 'rtl';
-    return 'ltr';
+    return decideText(c.text);
   }
+  /* A paragraph is RTL when it starts in Arabic (what the browser does too) or when at least a quarter
+   * of its WORDS are Arabic (what the browser gets wrong: "MacBook M2: بيخلص في 9.6 ث").
+   * Words, not letters: one long English name must not outweigh the Arabic sentence around it.
+   * Scored on 32 real lines (test/allcases.mjs): browser 18/32, letters-only 28/32, this rule 32/32. */
+  var FIRST_LETTER = /[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
   function decideText(s) {
-    var a = (s.match(RTL_RE) || []).length, l = (s.match(LTR_RE) || []).length;
-    if (!a && !l) return null;
+    var f = s.match(FIRST_LETTER);
+    if (!f) return null;
+    if (RTL_ONE.test(f[0])) return 'rtl';
+    var w = s.split(/\s+/), a = 0, l = 0;
+    for (var i = 0; i < w.length; i++) { if (RTL_ONE.test(w[i])) a++; else if (/[A-Za-z\u00C0-\u024F\u0370-\u04FF]/.test(w[i])) l++; }
     return a && a * RATIO >= l ? 'rtl' : 'ltr';
   }
 
@@ -146,7 +217,7 @@
   function hostFor(node) {
     var el = node.nodeType === 3 ? node.parentElement : node;
     if (!el || el.id === 'arb-bidi-toggle' || inSkip(el)) return null;
-    if (WEB && el.isContentEditable) return null; // website editors: CSS only (see BIDI_CSS)
+    if (WEB && el.isContentEditable) { queueEditor(el); return null; } // website editors: stylesheet only (see editorRules)
     for (var e = el; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
       if (BLOCK[e.tagName]) return { el: e, block: true };
       if (e.isContentEditable && !(e.parentElement && e.parentElement.isContentEditable)) return { el: e, block: true };
@@ -474,6 +545,7 @@
     enabled = on;
     if (fromUser) { if (CFG.onToggle) CFG.onToggle(on); else { try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch (e) {} } }
     bidiSheet.set(on);
+    if (editorSheet) editorSheet.set(on);
     paintButton();
     if (on) fullScan();
     else {
@@ -599,6 +671,7 @@
 
   function start() {
     bidiSheet = makeSheet(BIDI_CSS);
+    if (WEB) { editorSheet = makeSheet(''); editorSheet.set(enabled); }
     uiSheet = makeSheet(UI_CSS);
     bidiSheet.set(enabled);
     ensureButton();
@@ -616,7 +689,7 @@
       var t = e.target;
       if (!enabled || !t) return;
       if (/^(TEXTAREA|INPUT)$/.test(t.tagName)) applyField(t);
-      else if (t.isContentEditable && !WEB) queue(t);
+      else if (t.isContentEditable) { if (WEB) queueEditor(t); else queue(t); }
     }, true);
     if (enabled) fullScan();
   }

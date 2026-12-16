@@ -24,6 +24,7 @@ jobs:
       - run: node test/dblclick.mjs
       - run: node test/inputbox.mjs
       - run: node test/richeditor.mjs
+      - run: node test/allcases.mjs
       - run: xvfb-run -a node test/browser-toggle.mjs
       - run: npx -y web-ext lint -s dist/firefox
       - run: npx -y @vscode/vsce package
